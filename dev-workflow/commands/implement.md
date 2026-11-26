@@ -248,8 +248,12 @@ ${LIVE_URL:-deploy failed or not available}
 - [x] Phase 1: ...
 - [x] Phase 2: ...
 
+[sections CLAUDE.md requires for every MR description, e.g. a list of touched human-owned files — see below]
+
 Closes #N
 ```
+
+**Project-required MR sections.** If CLAUDE.md prescribes sections for every MR description (for example a list of touched human-owned/CODEOWNERS files with links), add them to the body exactly as CLAUDE.md describes, filled from the branch diff (`git diff --name-only main...HEAD`), before `Closes #N`. They are part of the fixed body: keep them when the body is updated after the test deploy.
 
 If MR creation fails, STOP (see Failure Reporting). The branch is pushed; a human can create the MR manually.
 
@@ -342,7 +346,7 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 
 ### The Orchestrator ALWAYS:
 
-- Reads CLAUDE.md at the start to pick up project conventions, including the user-facing language for GitLab comments.
+- Reads CLAUDE.md at the start to pick up project conventions, including the user-facing language for GitLab comments, and the MR sections it requires.
 - Works in a git worktree — never changes the branch of the main directory.
 - Creates a focused commit per phase — never batches phases into one commit.
 - Puts reported changes to existing tests into a separate `existing-test:` commit before the phase commit, and lists them in the MR body under "## Changed existing tests — needs approval" (or "none").
