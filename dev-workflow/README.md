@@ -60,7 +60,7 @@ Execute a plan with sub-agent orchestration. The orchestrator:
 5. Creates a focused commit per phase
 6. Moves the completed plan to `product/plans/done/`
 
-The orchestrator never implements, fixes, or verifies directly — it only delegates and commits.
+The orchestrator never implements, fixes, or verifies directly — it only delegates and commits. Sub-agents never skip tests and never change existing tests unflagged: such a change gets its own `existing-test:` commit and is listed at the top of the MR body for approval. The last phase of every plan is "Final Acceptance" (no skipped acceptance tests of the plan).
 
 ## Skills
 

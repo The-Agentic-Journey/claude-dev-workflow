@@ -47,6 +47,8 @@ For every significant decision the plan involves, present it to the user for app
 
 **The goal is zero ambiguity.** After this step, every technical choice should be resolved. The implementer should never have to decide between approaches, pick a library, choose a pattern, or interpret vague instructions.
 
+Every change the plan needs to existing tests, DSL behaviour, fixtures or human-owned files is decided with the user here and recorded under "Approvals given" in the plan (file, location, before → after); "none" if there are none.
+
 Continue until all significant decisions are resolved.
 
 ### 4. Identify DDD Implications
@@ -121,6 +123,8 @@ The acceptance tests are structured into the plan as follows:
 
 The acceptance test passing is the definition of "phase complete."
 
+- **The last phase of every plan is always "Final Acceptance"**: no acceptance test of this plan is skipped/pending, the number of skipped tests is not higher than on `main`, `./do check` passes, and the end-to-end steps run through. Implementation sub-agents never skip tests; this phase is where that is verified.
+
 ### 9. Determine Next Plan Number
 
 Scan both directories for the highest existing plan number:
@@ -133,7 +137,7 @@ The new plan gets the next number (e.g., if highest is 004, new plan is 005).
 
 Create the plan file at `product/plans/todo/XXX-PLAN-FEATURE-NAME.md`.
 
-Use the following format. Order phases logically. DDD/ADR phases typically come before or alongside the code phases they document. The acceptance test scaffold phase is always first.
+Use the following format. Order phases logically. DDD/ADR phases typically come before or alongside the code phases they document. The acceptance test scaffold phase is always first, the Final Acceptance phase always last.
 
 **Every instruction in the plan must be specific and unambiguous.** Don't write "implement appropriate error handling" — write "return HTTP 422 with body `{ "error": "invalid_email", "message": "Email must contain @" }` when the email field fails validation." The implementer should be able to work mechanically.
 
@@ -154,6 +158,12 @@ Describe what this feature does and why it's needed. What problem does it solve?
 |---|-----------|-----------------|
 | 1 | {{User-facing behavior}} | `{{test file}}`: `{{test name}}` |
 | 2 | {{User-facing behavior}} | `{{test file}}`: `{{test name}}` |
+
+---
+
+## Approvals given
+
+Approvals the implementation needs, given by the user at planning time ({{date}}): changes to existing tests/DSL/fixtures (file, location, before → after), changes to human-owned files (scope). None → "none". Anything beyond: `existing-test:` commit, flagged at the top of the MR.
 
 ---
 
@@ -267,6 +277,21 @@ Update the task runner to support the new feature's requirements.
 
 ---
 
+## Phase N (last): Final Acceptance
+
+### Goal
+
+Prove the feature is complete: nothing is left skipped or pending.
+
+### Verification
+
+- No acceptance test of this plan is skipped or pending
+- The number of skipped tests is not higher than on `main`
+- `./do check` passes
+- End-to-end steps below run through
+
+---
+
 ## Files Summary
 
 | File | Action | Purpose |
@@ -318,6 +343,7 @@ Checks:
 - Does each implementation phase follow the red-green cycle (implement test → verify failure → implement code → verify pass)?
 - Are acceptance tests testing from the outside-in through public interfaces?
 - Is `./do check` updated to include the acceptance tests?
+- Is the last phase "Final Acceptance" (no acceptance test of the plan skipped/pending, skipped count not higher than on `main`, `./do check` green, end-to-end steps)?
 
 #### Reviewer 3: Architecture & DDD
 
@@ -378,7 +404,7 @@ Do NOT push. The plan is committed locally on main and ready for `/dev:implement
 
 3. **DDD and ADR work are plan phases, not separate commands.** If a feature needs glossary updates or a new ADR, those appear as phases within the plan alongside the code changes.
 
-4. **Acceptance tests come first.** Phase 1 is always acceptance test scaffolds. Every subsequent phase follows the red-green ATDD cycle.
+4. **Acceptance tests come first.** Phase 1 is always acceptance test scaffolds. Every subsequent phase follows the red-green ATDD cycle. The last phase is always Final Acceptance (no skipped/pending acceptance tests of this plan, skipped count not higher than on `main`, `./do check` green, end-to-end steps).
 
 5. **The `./do` script is always maintained.** Every plan must consider whether `./do` needs updates and include them as explicit phases.
 

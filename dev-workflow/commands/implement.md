@@ -61,14 +61,17 @@ Context:
 - Read CLAUDE.md for project conventions
 - Read any files you need to modify before editing them
 - Follow existing patterns in the codebase
+- If the phase names acceptance tests: first unskip them and make sure they would fail without production code (red), then implement until they pass. Unskip only the acceptance tests this phase names.
 
 Rules:
 - First run: cd [worktree path]
 - Do NOT run ./do check
 - Do NOT create any commits
 - NEVER ask questions or use AskUserQuestion — just implement what the phase says
+- NEVER skip, mark pending or disable a test. Only unskip the acceptance tests this phase names.
+- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the work item (section "Approvals given") or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
 - The VM is a disposable sandbox with passwordless sudo — if you need a missing system tool, install it (e.g. `sudo apt-get install -y <pkg>`) rather than working around it
-- Report back what you implemented when done
+- Report back what you implemented when done, plus a list "Existing tests changed" (file, line, before/after, reason) or "none"
 ```
 
 ### 2. Verification Sub-Agent
@@ -134,6 +137,9 @@ Rules:
 - Do NOT run ./do check
 - Do NOT create any commits
 - NEVER ask questions or use AskUserQuestion — just fix and report
+- NEVER skip, mark pending or disable a test. Only unskip the acceptance tests this phase names.
+- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the work item (section "Approvals given") or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
+- Report any change to an existing test as "Existing tests changed" (file, line, before/after, reason), or "none"
 - The VM is a disposable sandbox with passwordless sudo — if a missing system tool is the root cause, install it (e.g. `sudo apt-get install -y <pkg>`) instead of editing code around it
 ```
 
@@ -169,7 +175,11 @@ For EACH phase in the plan:
 - **CODE FAILURE** → launch fix sub-agent with the log file path, then launch verification sub-agent again. Repeat up to 3 verify-fix cycles. If still failing, STOP (see Failure Reporting).
 - **INFRASTRUCTURE FAILURE** → only valid if the verification agent's report includes the provisioning command(s) it ran and their non-zero output. Do NOT second-guess the verdict by running your own diagnostic shell commands (`which`, `apt`, `ls`, …) — you are restricted to git / curl / jq / `./do test-deploy`, and the verification agent owns this call. STOP (see Failure Reporting). Do NOT retry.
 
-**d) Create commit**
+**d) Create commit(s)**
+
+If an implementation or fix sub-agent reported "Existing tests changed" (and the change is not covered by "Approvals given" in the work item), record each entry (file, line, before/after, reason) for the MR body and put those test changes into their own commit **before** the phase commit, with the prefix `existing-test:` (e.g. `existing-test: <what changed and why>`). Both commits are created only after `./do check` is green. This is not a question and not a stop: the run continues, approval happens in the MR.
+
+Phase commit:
 
 ```bash
 git commit -m "$(cat <<'EOF'
@@ -215,6 +225,10 @@ curl -s -X POST \
 MR body:
 
 ```
+## Changed existing tests — needs approval
+
+[one entry per change reported by the sub-agents: file, line, before/after, reason — or "none"]
+
 ## Summary
 
 [from work item description]
@@ -322,12 +336,14 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 - Implements code changes itself — delegate to implementation sub-agents.
 - Fixes errors itself — delegate to fix sub-agents.
 - Skips verification — every phase must pass `./do check` before being committed.
+- Lets a change to an existing test pass unflagged — it gets its own `existing-test:` commit and the top section of the MR body, never a silent edit.
 
 ### The Orchestrator ALWAYS:
 
 - Reads CLAUDE.md at the start to pick up project conventions, including the user-facing language for GitLab comments.
 - Works in a git worktree — never changes the branch of the main directory.
 - Creates a focused commit per phase — never batches phases into one commit.
+- Puts reported changes to existing tests into a separate `existing-test:` commit before the phase commit, and lists them in the MR body under "## Changed existing tests — needs approval" (or "none").
 - Pushes the branch after all phases complete.
 - Creates the MR before deploying the test env (so the MR body can be updated with the URL).
 - Runs `./do test-deploy` after the MR is created.
@@ -340,6 +356,8 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 - Run `./do check` (except verification sub-agents).
 - Create commits.
 - Push or create branches.
+- Skip, mark pending or disable a test. Only unskip the acceptance tests the phase names.
+- Edit, weaken or delete an existing test, DSL behaviour or fixture without approval in the work item or a proven wrong test — and then report it.
 
 ## Hardcoded Operational Decisions
 
@@ -354,4 +372,5 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 | `git push` fails | Post failure comment + `failed` label, stop. Local commits remain in the worktree. |
 | MR creation fails | Post failure comment + `failed` label, stop. Branch is pushed; a human can create the MR manually. |
 | `./do test-deploy` fails | Post `deploy-failed` warning comment (no `failed` label). Finish normally — MR exists, code is pushed. |
+| Existing test must change (reported by a sub-agent) | Own `existing-test:` commit before the phase commit, listed at the top of the MR body. No question, no stop. |
 | Ambiguous or unclear plan | Implement the most literal, straightforward interpretation. Do NOT ask for clarification. |

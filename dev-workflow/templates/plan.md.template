@@ -13,6 +13,12 @@ Describe what this feature does and why it's needed. What problem does it solve?
 
 ---
 
+## Approvals given
+
+Approvals the implementation needs, given by the user at planning time ({{date}}): changes to existing tests/DSL/fixtures (file, location, before → after), changes to human-owned files (scope). None → "none". Anything beyond: `existing-test:` commit, flagged at the top of the MR.
+
+---
+
 ## Phase 1: Acceptance Test Scaffolds
 
 ### Goal
@@ -120,6 +126,21 @@ Update the task runner to support the new feature's requirements.
 - `./do check` includes new acceptance tests
 - `./do run` still works from a fresh checkout
 - Any new `./do` subcommands work correctly
+
+---
+
+## Phase N (last): Final Acceptance
+
+### Goal
+
+Prove the feature is complete: nothing is left skipped or pending.
+
+### Verification
+
+- No acceptance test of this plan is skipped or pending
+- The number of skipped tests is not higher than on `main`
+- `./do check` passes
+- End-to-end steps below run through
 
 ---
 
