@@ -198,6 +198,8 @@ Commit message rules:
 
 **e) Mark phase complete and move to next**
 
+**The Final Acceptance phase** (always the last phase of the plan) changes no file and creates no commit. Skip steps a) and d): launch a verification sub-agent with the phase's verification list in addition to `./do check`, and tell it to report each item with evidence. The standard checks are: no acceptance test of this plan is skipped or pending (search the plan's test files for the project's skip mechanism); the number of skipped tests is not higher than on `main` (count on the branch and on `git show main:<file>` for the test files); `./do check` passes. A failing item is a CODE FAILURE: fix sub-agent, then verify again (up to 3 cycles). The fix commits go in as a regular phase commit named "Final acceptance fixes".
+
 ### 4. Push the branch
 
 ```bash

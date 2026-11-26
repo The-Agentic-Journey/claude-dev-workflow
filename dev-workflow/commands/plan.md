@@ -123,7 +123,7 @@ The acceptance tests are structured into the plan as follows:
 
 The acceptance test passing is the definition of "phase complete."
 
-- **The last phase of every plan is always "Final Acceptance"**: no acceptance test of this plan is skipped/pending, the number of skipped tests is not higher than on `main`, `./do check` passes, and the end-to-end steps run through. Implementation sub-agents never skip tests; this phase is where that is verified.
+- **The last phase of every plan is always "Final Acceptance"**: no acceptance test of this plan is skipped/pending, the number of skipped tests is not higher than on `main`, `./do check` passes, and the end-to-end steps run through. Implementation sub-agents never skip tests; this phase is where that is verified. `/implement` runs it as a verification-only phase (no file change, no commit unless a fix is needed).
 
 ### 9. Determine Next Plan Number
 
