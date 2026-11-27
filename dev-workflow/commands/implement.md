@@ -30,14 +30,26 @@ A single positional argument: a GitLab work item URL, e.g. `https://gitlab.com/o
 3. Use the response: `title` as the plan name, `description` as the plan content.
 4. Derive the branch name: `feat/wi-N-title-slug` (e.g. `feat/wi-3-sentry-setup`).
 
+### Resume or start fresh
+
+Decide this from the `labels` of the work item fetched above, before claiming it. A work item that already carries the `progress` label was started by an earlier run that did not finish (VM lost, killed, spend limit, …). Every green phase of that run was committed and pushed, so continue on its branch instead of starting from zero:
+
+```bash
+git fetch origin
+git for-each-ref --sort=-committerdate --format='%(refname:lstrip=3)' "refs/remotes/origin/feat/wi-N-*"
+```
+
+- **`progress` label and a branch found** → **resume**: use that branch (the most recently committed one if there are several), even if its slug differs from the current title. Determine the phases already done from its commits (`git log main..origin/<branch>`): each phase commit carries a `Work-Item-Phase:` trailer (see 3d); for commits without it (older runs), match the commit messages to the plan's phases. Log which phases are done and continue with the first phase that is not.
+- **otherwise** (no `progress` label, or no branch: the earlier run died before its first commit) → **start fresh** with a new branch.
+
 ### Claim the work item
 
-The bot is already the assignee (that's how the scheduler picked up the event). Just add the `progress` label so observers can see the work item is in flight:
+The bot is already the assignee (that's how the scheduler picked up the event). Add the `progress` label so observers can see the work item is in flight, and drop a `failed` label left by an earlier run:
 
 ```bash
 curl -s -X PUT \
   -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-  "https://gitlab.com/api/v4/projects/NAMESPACE%2FREPO/issues/IID?add_labels=progress"
+  "https://gitlab.com/api/v4/projects/NAMESPACE%2FREPO/issues/IID?add_labels=progress&remove_labels=failed"
 ```
 
 If labelling fails, log it and continue — not a stop condition.
@@ -153,17 +165,30 @@ Rules:
 
 ### 2. Create worktree
 
+Fresh start:
+
 ```bash
 git pull origin main
 mkdir -p .claude/worktrees
 git worktree add .claude/worktrees/wi-N-feature-name -b feat/wi-N-feature-name main
 ```
 
-Store the **absolute path** to this worktree — pass it to every sub-agent. No resume logic: this VM is disposable and always starts fresh.
+Resume (branch found above):
+
+```bash
+git pull origin main
+mkdir -p .claude/worktrees
+git worktree add .claude/worktrees/wi-N-feature-name -b feat/wi-N-feature-name origin/feat/wi-N-feature-name
+git -C .claude/worktrees/wi-N-feature-name branch --set-upstream-to=origin/feat/wi-N-feature-name
+```
+
+Use the existing branch name exactly. Do not rebase or reset it: its commits are pushed and verified. The phases already done are skipped in step 3.
+
+Store the **absolute path** to this worktree — pass it to every sub-agent.
 
 ### 3. Execute each phase
 
-For EACH phase in the plan:
+For EACH phase in the plan (on resume: each phase not done yet):
 
 **a) Launch implementation sub-agent** — wait for completion.
 
@@ -187,6 +212,8 @@ Summary line describing what this phase accomplished
 
 - Detail about what changed
 - Detail about why (if not obvious)
+
+Work-Item-Phase: 2 Short phase name
 EOF
 )"
 ```
@@ -195,12 +222,25 @@ Commit message rules:
 - NEVER add "🤖 Generated with [Claude Code]" footer
 - NEVER add "Co-Authored-By: Claude" or any AI attribution
 - Keep messages professional, focused on technical changes
+- End every phase commit with the trailer `Work-Item-Phase: <number> <phase name>` (the Final Acceptance fix commit: `Work-Item-Phase: final-acceptance`). A resumed run uses it to find the phases already done. `existing-test:` commits get no trailer.
 
-**e) Mark phase complete and move to next**
+**e) Push**
+
+Push right after every green commit, so a lost VM loses no verified work:
+
+```bash
+git push -u origin feat/wi-N-feature-name
+```
+
+If `git push` fails, STOP (see Failure Reporting).
+
+**f) Mark phase complete and move to next**
 
 **The Final Acceptance phase** (always the last phase of the plan) changes no file and creates no commit. Skip steps a) and d): launch a verification sub-agent with the phase's verification list in addition to `./do check`, and tell it to report each item with evidence. The standard checks are: no acceptance test of this plan is skipped or pending (search the plan's test files for the project's skip mechanism); the number of skipped tests is not higher than on `main` (count on the branch and on `git show main:<file>` for the test files); `./do check` passes. A failing item is a CODE FAILURE: fix sub-agent, then verify again (up to 3 cycles). The fix commits go in as a regular phase commit named "Final acceptance fixes".
 
 ### 4. Push the branch
+
+Every commit is already pushed (3e). Push once more to be sure nothing is left:
 
 ```bash
 git push -u origin feat/wi-N-feature-name
@@ -209,6 +249,15 @@ git push -u origin feat/wi-N-feature-name
 If `git push` fails, STOP (see Failure Reporting).
 
 ### 5. Create the Merge Request
+
+On resume an earlier run may already have opened the MR. Look for it first:
+
+```bash
+curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+  "https://gitlab.com/api/v4/projects/NAMESPACE%2FREPO/merge_requests?state=opened&source_branch=feat/wi-N-feature-name"
+```
+
+If one exists, update its body (PUT to the MR) instead of creating a new one. Otherwise create it:
 
 ```bash
 curl -s -X POST \
@@ -350,7 +399,9 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 - Works in a git worktree — never changes the branch of the main directory.
 - Creates a focused commit per phase — never batches phases into one commit.
 - Puts reported changes to existing tests into a separate `existing-test:` commit before the phase commit, and lists them in the MR body under "## Changed existing tests — needs approval" (or "none").
-- Pushes the branch after all phases complete.
+- Pushes the branch after every green commit.
+- Resumes on the existing `feat/wi-N-*` branch when the work item already has the `progress` label, skipping the phases committed there.
+- Ends every phase commit with the `Work-Item-Phase:` trailer.
 - Creates the MR before deploying the test env (so the MR body can be updated with the URL).
 - Runs `./do test-deploy` after the MR is created.
 - Posts the test URL as an issue comment when deploy succeeds.
@@ -370,6 +421,8 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 | Scenario | Behavior |
 |----------|----------|
 | `GITLAB_TOKEN` not set | Log to stdout, exit. (Webhook layer should never have invoked us without it.) |
+| Work item already has `progress` and a `feat/wi-N-*` branch exists on origin | Resume: worktree on that branch, skip the phases committed there, reuse an open MR. |
+| Work item has `progress` but no branch exists | The earlier run died before its first commit: start fresh. |
 | Adding `progress` label fails | Log it, continue with implementation. |
 | `./do check` fails with code errors | Launch fix sub-agent. Retry verification. Repeat up to 3 cycles, then post failure comment + `failed` label, stop. |
 | `./do check` fails because a tool/compiler is missing or a native build (node-gyp) fails | Verification sub-agent installs the toolchain (`build-essential`, etc.) via passwordless sudo and re-runs. NOT an infra failure. Only escalate if a provisioning command itself exits non-zero. |
