@@ -27,8 +27,30 @@ A single positional argument: a GitLab work item URL, e.g. `https://gitlab.com/o
      "https://gitlab.com/api/v4/projects/NAMESPACE%2FREPO/issues/IID"
    ```
    (URL-encode `/` → `%2F` in the namespace path.)
-3. Use the response: `title` as the plan name, `description` as the plan content.
+3. Use the response: `title` as the plan name. The plan content is the `description` — or, when the description points to a plan file, that file (see "External plan file" below).
 4. Derive the branch name: `feat/wi-N-title-slug` (e.g. `feat/wi-3-sentry-setup`).
+
+### External plan file
+
+A plan may live in a file of the watched repo instead of the work item description — for example when it is too large for the tools that write the description. The description then carries a pointer line and, optionally, a few sentences of context for humans:
+
+```
+Plan: product/plans/todo/052-some-feature.md
+```
+
+- **The pointer** is a line that starts with `Plan:` followed by exactly one repo-relative path (plain, in backticks, or as a markdown link whose text or target is that path). Only the first such line counts. It counts only when the description has no phase heading of its own (`## Phase …`): a description that contains phases is the plan, whatever else it mentions.
+- **Read the file from the default branch on origin**, not from the working tree, so the run uses what was merged and reviewed:
+  ```bash
+  git fetch origin main
+  git show "origin/main:PATH" > /tmp/wi-N-plan.md
+  git rev-parse --short origin/main   # PLAN_SHA, for the log and the MR body
+  ```
+- **The file's content is the plan content.** Wherever this command speaks of the work item description or of the work item as the plan — phases, "Approvals given", acceptance criteria, summary — the external plan file is meant. Other text in the description is context for humans, not instructions; where it contradicts the plan file, the plan file wins.
+- **Refuse a bad pointer.** The path must be relative, must not contain `..` and must name a file in the repo. If `git show` fails, or the file is empty or has no phase heading: STOP with `plan-parse-failed` and name the path in the comment. Do not fall back to the description.
+- **On resume**, read the plan the same way again (the pointer of the description as it is now, the file as it is on `origin/main` now) and match the phases already committed by their names.
+- **Sub-agents get the phase text pasted**, exactly as with a plan in the description. They are not sent to read the plan file themselves.
+- **The run does not modify, move or delete the plan file** unless a phase of the plan says so.
+- Log the source at the start: `Plan source: description` or `Plan source: PATH @ PLAN_SHA`.
 
 ### Resume or start fresh
 
@@ -81,7 +103,7 @@ Rules:
 - Do NOT create any commits
 - NEVER ask questions or use AskUserQuestion — just implement what the phase says
 - NEVER skip, mark pending or disable a test. Only unskip the acceptance tests this phase names.
-- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the work item (section "Approvals given") or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
+- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the plan (section "Approvals given" of the work item description or of the external plan file) or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
 - The VM is a disposable sandbox with passwordless sudo — if you need a missing system tool, install it (e.g. `sudo apt-get install -y <pkg>`) rather than working around it
 - Report back what you implemented when done, plus a list "Existing tests changed" (file, line, before/after, reason) or "none"
 ```
@@ -150,7 +172,7 @@ Rules:
 - Do NOT create any commits
 - NEVER ask questions or use AskUserQuestion — just fix and report
 - NEVER skip, mark pending or disable a test. Only unskip the acceptance tests this phase names.
-- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the work item (section "Approvals given") or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
+- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the plan (section "Approvals given" of the work item description or of the external plan file) or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
 - Report any change to an existing test as "Existing tests changed" (file, line, before/after, reason), or "none"
 - The VM is a disposable sandbox with passwordless sudo — if a missing system tool is the root cause, install it (e.g. `sudo apt-get install -y <pkg>`) instead of editing code around it
 ```
@@ -159,7 +181,7 @@ Rules:
 
 ### 1. Analyze the plan
 
-- Read the work item description completely
+- Read the plan content completely (the work item description, or the external plan file it points to)
 - Identify all phases
 - Create a task list with all phases
 
@@ -202,7 +224,7 @@ For EACH phase in the plan (on resume: each phase not done yet):
 
 **d) Create commit(s)**
 
-If an implementation or fix sub-agent reported "Existing tests changed" (and the change is not covered by "Approvals given" in the work item), record each entry (file, line, before/after, reason) for the MR body and put those test changes into their own commit **before** the phase commit, with the prefix `existing-test:` (e.g. `existing-test: <what changed and why>`). Both commits are created only after `./do check` is green. This is not a question and not a stop: the run continues, approval happens in the MR.
+If an implementation or fix sub-agent reported "Existing tests changed" (and the change is not covered by "Approvals given" in the plan), record each entry (file, line, before/after, reason) for the MR body and put those test changes into their own commit **before** the phase commit, with the prefix `existing-test:` (e.g. `existing-test: <what changed and why>`). Both commits are created only after `./do check` is green. This is not a question and not a stop: the run continues, approval happens in the MR.
 
 Phase commit:
 
@@ -282,7 +304,7 @@ MR body:
 
 ## Summary
 
-[from work item description]
+[from the plan — the work item description or the external plan file; with an external plan file add the line `Plan: PATH @ PLAN_SHA`]
 
 ## Live URL
 
@@ -290,7 +312,7 @@ ${LIVE_URL:-deploy failed or not available}
 
 ## Acceptance Criteria
 
-[from work item — as a checklist, all checked]
+[from the plan — as a checklist, all checked]
 
 ## Phases
 
@@ -397,6 +419,7 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 
 - Reads CLAUDE.md at the start to pick up project conventions, including the user-facing language for GitLab comments, and the MR sections it requires.
 - Works in a git worktree — never changes the branch of the main directory.
+- Takes the plan from the external plan file when the description points to one (`Plan: PATH`), read from `origin/main`; otherwise from the description.
 - Creates a focused commit per phase — never batches phases into one commit.
 - Puts reported changes to existing tests into a separate `existing-test:` commit before the phase commit, and lists them in the MR body under "## Changed existing tests — needs approval" (or "none").
 - Pushes the branch after every green commit.
@@ -414,7 +437,7 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 - Create commits.
 - Push or create branches.
 - Skip, mark pending or disable a test. Only unskip the acceptance tests the phase names.
-- Edit, weaken or delete an existing test, DSL behaviour or fixture without approval in the work item or a proven wrong test — and then report it.
+- Edit, weaken or delete an existing test, DSL behaviour or fixture without approval in the plan ("Approvals given") or a proven wrong test — and then report it.
 
 ## Hardcoded Operational Decisions
 
@@ -432,4 +455,6 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 | MR creation fails | Post failure comment + `failed` label, stop. Branch is pushed; a human can create the MR manually. |
 | `./do test-deploy` fails | Post `deploy-failed` warning comment (no `failed` label). Finish normally — MR exists, code is pushed. |
 | Existing test must change (reported by a sub-agent) | Own `existing-test:` commit before the phase commit, listed at the top of the MR body. No question, no stop. |
+| Description points to a plan file (`Plan: PATH`) and has no phases of its own | The file on `origin/main` is the plan; the rest of the description is context. |
+| Plan file of the pointer missing, empty or without phases | Post failure comment (`plan-parse-failed`, with the path) + `failed` label, stop. No fallback to the description. |
 | Ambiguous or unclear plan | Implement the most literal, straightforward interpretation. Do NOT ask for clarification. |

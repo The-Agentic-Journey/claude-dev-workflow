@@ -53,7 +53,7 @@ The plan document is the only output. No code changes, no DDD edits, no ADR crea
 ### `/implement`
 
 Execute a plan with sub-agent orchestration. The orchestrator:
-1. Reads the plan and creates a task list
+1. Reads the plan and creates a task list — from the work item description, or from a plan file in the repo when the description points to one with a line `Plan: <path>` (read from `origin/main`)
 2. For each phase: launches an implementation sub-agent, then a verification sub-agent
 3. If verification fails with code errors: launches a fix sub-agent, re-verifies, repeats
 4. If verification fails with infrastructure errors: stops and asks the user
