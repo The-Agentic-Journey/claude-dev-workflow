@@ -16,7 +16,7 @@ A single positional argument: a GitLab work item URL, e.g. `https://gitlab.com/o
 - The watched repo is already cloned at the current working directory.
 - The project provides:
   - `./do check` — the full verification command (lint, build, tests). Exits 0 on success.
-  - `./do test-deploy <WI_IID>` — deploys a test/preview env for this work item. Prints its URL on success (the first `http(s)://` URL of the output) and the fixed test users it created (login, password, role), which the live acceptance logs in with.
+  - `./do test-deploy <WI_IID>` — deploys a test/preview env for this work item. Prints on success the URL of the test environment and the fixed test users it created — login, role, and how to log in (password, or e.g. a magic link read from a mail UI the output names) — which the live acceptance logs in with. When the output names several URLs, `LIVE_URL` is the one it labels as the app / test environment (not health checks or helper apps); a script that prints a single URL: that one.
 - The Playwright MCP browser tools (`mcp__playwright__*`), for the live acceptance (skill `live-acceptance`). Without them the live acceptance is reported as skipped; the run does not stop.
 
 ### Loading the plan

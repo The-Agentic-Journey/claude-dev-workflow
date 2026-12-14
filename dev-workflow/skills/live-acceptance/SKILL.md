@@ -28,8 +28,10 @@ looks at the MR. The result — passed or failed — always lands in the MR, wit
 
 ## Test users
 
-`./do test-deploy` creates fixed test users and prints them (name or e-mail, password, role) together with the URL.
-Take the credentials from `DEPLOY_OUTPUT`, nowhere else. Never invent users, never register new ones unless a flow
+`./do test-deploy` creates fixed test users and prints them together with the URL: login (name or e-mail), role, and
+how to log in — a password, or a passwordless way the output describes (e.g. request a magic link on the login page
+and open it from the mail UI whose URL the output names; the browser sub-agent does that itself). Take the
+credentials and the way to log in from `DEPLOY_OUTPUT`, nowhere else. Never invent users, never register new ones unless a flow
 itself is about registration, never use any other credential on the machine.
 
 If a flow needs a login and `DEPLOY_OUTPUT` contains no test user for it, that is a **finding** like any bug: the fix
@@ -68,8 +70,9 @@ You are checking a test deployment like a human tester. Operate the browser your
 Playwright/Puppeteer/Selenium code, no curl or fetch as a replacement for the browser, no test files. You use the
 browser, step by step, and look at what it shows.
 
-Base URL: <LIVE_URL>  — never open any other host except the redirects the app itself makes (login provider etc.).
-Test users (from the deploy output): <login + password + role per user>
+Base URL: <LIVE_URL>  — never open any other host except the redirects the app itself makes (login provider etc.)
+and helper UIs the deploy output names for logging in (e.g. a mail UI with magic links).
+Test users (from the deploy output): <login + role + password or way to log in, per user>
 
 For each flow: start from a fresh page (navigate to the base URL; log out or use a fresh login when the user changes).
 Do the steps. At every checkpoint: take a snapshot, compare with the expected result, take a screenshot with a
@@ -155,6 +158,7 @@ result to the caller.
 - The browser sub-agent operates the browser itself. No scripts, no generated test code, nothing committed from it.
 - Every round checks **all** flows, not only the one that failed before.
 - At most 3 fix rounds. Then the result is `failed`, visibly, in the MR.
-- Only `./do test-deploy`, never a production deploy, never another host than `LIVE_URL`.
+- Only `./do test-deploy`, never a production deploy, never another host than `LIVE_URL` and the login helpers the
+  deploy output names.
 - Credentials only from `DEPLOY_OUTPUT`; never a password in a GitLab note or the MR.
 - The MR is never held back: `implement` has created it before this loop starts.
