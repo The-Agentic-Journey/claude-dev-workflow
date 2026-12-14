@@ -17,7 +17,8 @@ The VM is a disposable sandbox with **passwordless sudo**. Missing software is n
 
 - `GITLAB_TOKEN` — personal access token with `api` scope. If missing, log to stdout and exit immediately.
 - The repo is cloned at the current working directory.
-- The project provides `./do check` and `./do test-deploy <WI_IID>` (prints one URL on success).
+- The project provides `./do check` and `./do test-deploy <WI_IID>` (prints the URL and the fixed test users on success, see `/implement`).
+- The Playwright MCP browser tools (`mcp__playwright__*`) for the live acceptance; without them it is reported as skipped.
 
 ## The marker
 
@@ -79,10 +80,11 @@ Every item names the note ids it covers. Then print the plan (see Status lines):
 
 Same contract as `/implement` — print each on its own line, outside code blocks, one compact JSON object:
 
-- once: `wi-plan {"phases":[{"nr":1,"name":"<item, short>","goal":"<what the reviewer asked, one sentence>"}, …,{"nr":<n+1>,"name":"Verify, push and redeploy","goal":"./do check green, push to the MR branch, test deploy updated"}]}` — names in the project's user-facing language.
+- once: `wi-plan {"phases":[{"nr":1,"name":"<item, short>","goal":"<what the reviewer asked, one sentence>"}, …,{"nr":<n+1>,"name":"Verify, push and redeploy","goal":"./do check green, push to the MR branch, test deploy updated"},{"nr":"acceptance","name":"Live acceptance","goal":"every flow of the work item and of the comments works on the test deployment, proven with screenshots"}]}` (the last entry only if files will change) — names in the project's user-facing language.
 - at every step: `wi-status {"phase":<nr>,"step":"<step>","round":<n>,"note":"<one short sentence>"}` with `step` one of `implement`, `verify`, `fix`, `commit`, `deploy`, `done`, `stopped`.
   - item phases: `implement` when its implementation sub-agent starts (kind `answer`: when you start writing the answer), `commit` when the item is done (note: "done, verified with the others").
   - final phase: `verify`, `fix` (round 1–3), `commit` (commit pushed), `deploy`, `done`; `stopped` on a STOP path.
+  - live acceptance: `phase` `"acceptance"` with `step` `acceptance`, `fix`, `deploy`, `done` as the skill `live-acceptance` prints them.
 
 ## Work the items
 
@@ -130,7 +132,13 @@ If files changed and `WI_IID` is known:
 DEPLOY_OUTPUT=$(./do test-deploy ${WI_IID} 2>&1) || DEPLOY_FAILED=true
 ```
 
-Run it in the worktree. On success take the printed URL as `LIVE_URL` and, if the MR description has a `## Live URL` section with another URL, update that section (PUT the MR). Deploy failure is not a STOP: report it in the summary.
+Run it in the worktree. On success take the printed URL as `LIVE_URL` and, if the MR description has a `## Live URL` section with another URL, update that section (PUT the MR). Deploy failure is not a STOP: the live acceptance treats it as its first finding.
+
+## Live acceptance
+
+If files changed: invoke the skill `live-acceptance` of this plugin (Skill tool, `dev:live-acceptance`) and follow it to the end, with `CALLER=revise`, the MR, `BRANCH`, `WI_IID`, the worktree, `LIVE_URL`, the **whole** `DEPLOY_OUTPUT`, and as `FLOW_SOURCES` the acceptance criteria of the work item (fetch issue `WI_IID`, plan content exactly as `/implement` loads it) **plus** the notes of this round. All flows of the work item are checked, not only what the reviewer commented on — the bug nobody commented on is the one this step exists for. Fixes from it go into their own commits (`Live acceptance fixes (round n)`), pushed and redeployed by the skill.
+
+Only answers, no files changed → no live acceptance.
 
 ## Answer
 
@@ -150,8 +158,8 @@ Run it in the worktree. On success take the printed URL as `LIVE_URL` and, if th
 
    <!-- dev:revise -->
    ```
-   No code changed (only answers) → `✅ Review comments answered.` Deploy failed → `⚠️ Changes pushed, test deploy failed.` with a short log excerpt.
-3. Log a completion summary to stdout (items, commit, branch, MR URL, live URL), print `wi-status … "step":"done"`, exit.
+   Followed by the `## Live acceptance` section of the skill (result, table with screenshots, fix rounds). No code changed (only answers) → `✅ Review comments answered.` Deploy still failed after the live acceptance → `⚠️ Changes pushed, test deploy failed.` with a short log excerpt. Live acceptance failed → the first line reads `⚠️ Review comments addressed, live acceptance failed after 3 fix rounds: <LIVE_URL>`.
+3. Log a completion summary to stdout (items, commit, branch, MR URL, live URL, live acceptance result), print `wi-status … "step":"done"`, exit.
 
 ## Failure reporting
 
@@ -186,4 +194,5 @@ The orchestrator ALWAYS:
 - works in a worktree on `origin/<source_branch>` of the MR;
 - prints `wi-plan` once and `wi-status` at every step;
 - answers every handled note in its own thread, and posts one summary note;
+- runs the live acceptance (skill `live-acceptance`) over all flows of the work item when files changed, and puts its result into the summary note and the MR description;
 - posts a failure note on every STOP path.

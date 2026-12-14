@@ -68,6 +68,15 @@ One revision round of an open merge request, unattended (e.g. started by Stanze 
 
 ## Skills
 
+### `live-acceptance`
+
+The shared last loop of `/implement` and `/revise` (since 2.13.0):
+- After the test deploy, a browser sub-agent logs in with the test users that `./do test-deploy` prints and walks every flow of the acceptance criteria itself, through the Playwright MCP tools — no scripts
+- Every checkpoint is proven with a screenshot; the screenshots go into a `## Live acceptance` section of the MR
+- A bug it finds is fixed, verified (`./do check`), pushed and redeployed, then all flows are checked again — at most 3 fix rounds
+- Still failing after 3 rounds: the MR says so, with the finding and screenshots; the MR is created in any case
+- `/revise` checks all flows of the work item, not only what the reviewer commented on
+
 ### `verification-required`
 
 Enforces `./do check` before any commit:

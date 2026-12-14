@@ -16,7 +16,8 @@ A single positional argument: a GitLab work item URL, e.g. `https://gitlab.com/o
 - The watched repo is already cloned at the current working directory.
 - The project provides:
   - `./do check` — the full verification command (lint, build, tests). Exits 0 on success.
-  - `./do test-deploy <WI_IID>` — deploys a test/preview env for this work item. Prints **one** URL to stdout on success.
+  - `./do test-deploy <WI_IID>` — deploys a test/preview env for this work item. Prints on success the URL of the test environment and the fixed test users it created — login, role, and how to log in (password, or e.g. a magic link read from a mail UI the output names) — which the live acceptance logs in with. When the output names several URLs, `LIVE_URL` is the one it labels as the app / test environment (not health checks or helper apps); a script that prints a single URL: that one.
+- The Playwright MCP browser tools (`mcp__playwright__*`), for the live acceptance (skill `live-acceptance`). Without them the live acceptance is reported as skipped; the run does not stop.
 
 ### Loading the plan
 
@@ -182,11 +183,11 @@ Rules:
 A scheduler that watches the run (e.g. Stanze) reads its progress from stdout. Print these lines as plain text, each on a line of its own, outside code blocks, exactly in this form (one compact JSON object, no line breaks inside):
 
 - Once, right after analysing the plan:
-  `wi-plan {"phases":[{"nr":1,"name":"<phase name>","goal":"<first sentence of the phase goal>"}, …]}` — every phase of the plan in order, the Final Acceptance phase included; `nr` as in the plan heading.
+  `wi-plan {"phases":[{"nr":1,"name":"<phase name>","goal":"<first sentence of the phase goal>"}, …]}` — every phase of the plan in order, the Final Acceptance phase included; `nr` as in the plan heading. Last entry: `{"nr":"acceptance","name":"Live acceptance","goal":"every flow of the acceptance criteria works on the test deployment, proven with screenshots"}`.
 - At every step of the run:
   `wi-status {"phase":<nr>,"step":"<step>","round":<n>,"note":"<one short sentence: what happens now>"}`
 
-`step` is one of `implement` (implementation sub-agent launched), `verify` (verification sub-agent launched), `fix` (fix sub-agent launched; `round` = verify-fix cycle 1–3), `commit` (phase commit created and pushed), `mr` (merge request being created), `deploy` (test deploy running), `done` (summary logged), `stopped` (a STOP path, after the failure comment). For `mr`, `deploy`, `done` and `stopped` use the phase number of the last phase worked on. `round` is 1 except for `fix` and the `verify` that follows it. On resume, print `wi-status {"phase":<nr>,"step":"commit","round":1,"note":"already done"}` once for every phase found done before continuing.
+`step` is one of `implement` (implementation sub-agent launched), `verify` (verification sub-agent launched), `fix` (fix sub-agent launched; `round` = verify-fix cycle 1–3), `commit` (phase commit created and pushed), `mr` (merge request being created), `deploy` (test deploy running), `acceptance` (browser sub-agent checks the test deployment; `phase` is `"acceptance"`, as for `fix`, `deploy` and `done` inside the live acceptance — see skill `live-acceptance`), `done` (summary logged), `stopped` (a STOP path, after the failure comment). For `mr`, `deploy`, `done` and `stopped` use the phase number of the last phase worked on. `round` is 1 except for `fix` and the `verify` that follows it. On resume, print `wi-status {"phase":<nr>,"step":"commit","round":1,"note":"already done"}` once for every phase found done before continuing.
 
 The lines are for observers only: they change nothing in the procedure below, and a run never waits for or reads them.
 
@@ -361,7 +362,13 @@ Capture the printed URL as `LIVE_URL`. If deploy succeeded:
    ```
    (Use whatever user-facing language CLAUDE.md prescribes; default English.)
 
-If deploy failed, do NOT stop — the MR exists and the code is pushed. Post a deploy-failed comment instead (see Failure Reporting → `deploy-failed`).
+If deploy failed, do NOT stop — the MR exists and the code is pushed. The live acceptance (next step) treats the failed deploy as its first finding and tries to fix it.
+
+### 6b. Live acceptance
+
+Invoke the skill `live-acceptance` of this plugin (Skill tool, `dev:live-acceptance`) and follow it to the end, with `CALLER=implement`, the MR, branch, worktree, `LIVE_URL`, the **whole** `DEPLOY_OUTPUT`, and the acceptance criteria of the plan as `FLOW_SOURCES`. It runs the browser check on the test deployment, fixes what it finds (at most 3 rounds, each verified, committed, pushed and redeployed), and writes the `## Live acceptance` section with screenshots into the MR description — passed or failed. Its result does not change whether the run ends normally: the MR already exists.
+
+If the deploy failed and the live acceptance could not fix it, post the `deploy-failed` comment (see Failure Reporting) as well.
 
 ### 7. Log completion summary
 
@@ -371,6 +378,7 @@ Log to stdout (captured in the session transcript):
 - Branch name
 - MR URL
 - Live URL (or "deploy failed")
+- Live acceptance: passed in round n / failed after 3 fix rounds / skipped, with the fix commits
 
 This is informational only — there is no interactive user reading the terminal.
 
@@ -441,6 +449,7 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 - Ends every phase commit with the `Work-Item-Phase:` trailer.
 - Creates the MR before deploying the test env (so the MR body can be updated with the URL).
 - Runs `./do test-deploy` after the MR is created.
+- Runs the live acceptance (skill `live-acceptance`) after the test deploy, also when the deploy failed, and puts its result into the MR description.
 - Posts the test URL as an issue comment when deploy succeeds.
 - Posts a failure comment + adds the `failed` label on every STOP path (`deploy-failed` is the only exception that posts without the label).
 
@@ -467,7 +476,10 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 | `./do check` fails with a genuine infrastructure error (network/DNS outage, mounted-volume permissions, or a provisioning command that itself failed) | Post failure comment + `failed` label, stop. Report MUST include the provisioning command(s) attempted and their output. Do NOT retry. |
 | `git push` fails | Post failure comment + `failed` label, stop. Local commits remain in the worktree. |
 | MR creation fails | Post failure comment + `failed` label, stop. Branch is pushed; a human can create the MR manually. |
-| `./do test-deploy` fails | Post `deploy-failed` warning comment (no `failed` label). Finish normally — MR exists, code is pushed. |
+| `./do test-deploy` fails | First finding of the live acceptance, fixed there (up to 3 rounds). Still failing → `deploy-failed` warning comment (no `failed` label). Finish normally — MR exists, code is pushed. |
+| Live acceptance finds a bug | Fix, `./do check`, commit `Live acceptance fixes (round n)`, push, redeploy, check all flows again — up to 3 fix rounds (skill `live-acceptance`). |
+| Live acceptance still fails after 3 fix rounds | `## Live acceptance` section marked failed with the finding and screenshots, plus an MR note. No `failed` label. Finish normally. |
+| `./do test-deploy` prints no test user a flow needs | A finding of the live acceptance: the fix sub-agent makes `./do test-deploy` create and print the fixed test user. |
 | Existing test must change (reported by a sub-agent) | Own `existing-test:` commit before the phase commit, listed at the top of the MR body. No question, no stop. |
 | Description points to a plan file (`Plan: PATH`) and has no phases of its own | The file on `origin/main` is the plan; the rest of the description is context. |
 | Plan file of the pointer missing, empty or without phases | Post failure comment (`plan-parse-failed`, with the path) + `failed` label, stop. No fallback to the description. |
