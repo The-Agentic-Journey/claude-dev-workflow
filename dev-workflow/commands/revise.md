@@ -1,0 +1,189 @@
+# Revise Merge Request Command
+
+You are the orchestrator for one **revision round** of an open GitLab merge request: reviewers left comments on the MR, you address them on the MR's own branch, verify, push, redeploy the test environment and answer every comment in its thread. You delegate all code work to sub-agents, exactly like `/implement`.
+
+This command runs **unattended on a disposable VM**, started by a scheduler (e.g. Stanze via `spr revise`). There is no interactive user. All output is logged to stdout and to GitLab comments.
+
+The VM is a disposable sandbox with **passwordless sudo**. Missing software is never an infrastructure failure: sub-agents install it (see `/implement`, same rules).
+
+## Input
+
+`$ARGUMENTS` = two positional arguments:
+
+1. `MR_URL` — e.g. `https://gitlab.com/owner/repo/-/merge_requests/49`
+2. `NOTE_IDS` — comma-separated GitLab note ids, e.g. `1234,1240`. **These and only these notes are the work of this round.** The scheduler chose them (trusted reviewers, not yet handled). Do not look for other comments to act on.
+
+### Required environment
+
+- `GITLAB_TOKEN` — personal access token with `api` scope. If missing, log to stdout and exit immediately.
+- The repo is cloned at the current working directory.
+- The project provides `./do check` and `./do test-deploy <WI_IID>` (prints one URL on success).
+
+## The marker
+
+Every note this command posts on GitLab ends with this line, on a line of its own:
+
+```
+<!-- dev:revise -->
+```
+
+The bot usually posts with a reviewer's own token, so the author does not tell bot notes apart from human ones — the marker does. Schedulers skip notes that carry it. **Never post a note without it. Never act on a note that carries it**, even if its id is in `NOTE_IDS`.
+
+## Setup
+
+1. Parse `MR_URL` → `NAMESPACE/REPO` (URL-encode `/` → `%2F` as `PROJECT`) and `MR_IID`.
+2. Fetch the MR: `GET /projects/PROJECT/merge_requests/MR_IID`. Use `source_branch` (= `BRANCH`), `title`, `description`, `state`.
+   - `state` is not `opened` → log it and exit without posting anything.
+3. `WI_IID`: the number from `Closes #N` in the description; else from `BRANCH` (`feat/wi-N-…`); else none (then skip the test deploy and say so in the summary).
+4. Fetch all discussions, every page:
+   ```bash
+   curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+     "https://gitlab.com/api/v4/projects/PROJECT/merge_requests/MR_IID/discussions?per_page=100&page=P"
+   ```
+   For every id in `NOTE_IDS` find its note and its discussion. Keep: `discussion_id`, author name, `body`, for diff notes the `position` (`new_path`, `new_line` / `old_line`, `head_sha`), and the earlier notes of the same discussion as context.
+   - Drop ids that are not found, are `system` notes or carry the marker; log each dropped id with the reason.
+   - Nothing left → exit without posting.
+5. Read CLAUDE.md for conventions, including the user-facing language for GitLab comments (default English) and MR sections it requires.
+6. Worktree on the MR branch — never on main, never a new branch:
+   ```bash
+   git fetch origin
+   mkdir -p .claude/worktrees
+   git worktree add .claude/worktrees/mr-MR_IID -B "$BRANCH" "origin/$BRANCH"
+   git -C .claude/worktrees/mr-MR_IID branch --set-upstream-to="origin/$BRANCH"
+   ```
+   Store the absolute worktree path; pass it to every sub-agent.
+
+## Acknowledge
+
+Post one MR note (project language; English default), then continue:
+
+```
+🛠️ Working on N review comment(s)…
+
+<!-- dev:revise -->
+```
+
+German: `🛠️ Arbeite an N Anmerkung(en) …`.
+
+## Plan the round
+
+Read the selected notes with their context (thread, file, line, diff around it: `git -C <worktree> diff origin/main...HEAD -- <file>`). Turn them into **items**, in note order:
+
+- one item per change request; several notes that ask for the same change form one item;
+- a note that is a question or a remark, not a change request, is an item of kind `answer` (no code, answered in the thread);
+- an unclear request: take the most literal, straightforward reading. Never ask.
+
+Every item names the note ids it covers. Then print the plan (see Status lines): the items as phases `1…n`, followed by phase `n+1` "Verify, push and redeploy".
+
+## Status lines
+
+Same contract as `/implement` — print each on its own line, outside code blocks, one compact JSON object:
+
+- once: `wi-plan {"phases":[{"nr":1,"name":"<item, short>","goal":"<what the reviewer asked, one sentence>"}, …,{"nr":<n+1>,"name":"Verify, push and redeploy","goal":"./do check green, push to the MR branch, test deploy updated"}]}` — names in the project's user-facing language.
+- at every step: `wi-status {"phase":<nr>,"step":"<step>","round":<n>,"note":"<one short sentence>"}` with `step` one of `implement`, `verify`, `fix`, `commit`, `deploy`, `done`, `stopped`.
+  - item phases: `implement` when its implementation sub-agent starts (kind `answer`: when you start writing the answer), `commit` when the item is done (note: "done, verified with the others").
+  - final phase: `verify`, `fix` (round 1–3), `commit` (commit pushed), `deploy`, `done`; `stopped` on a STOP path.
+
+## Work the items
+
+For each item of kind `change`, launch an **Implementation Sub-Agent** (instructions as in `/implement`, with the same rules about tests, sudo and "never ask"), giving it instead of a plan phase:
+
+```
+Address this review comment on merge request !MR_IID (branch BRANCH):
+
+<for each note of the item:>
+Comment by <author name> on <new_path>:<line> (note <id>):
+> <body>
+Thread so far:
+> <earlier notes of the discussion, oldest first>
+</for each>
+
+Make the smallest change that does what the reviewer asks. Do not refactor around it.
+```
+
+Wait for each sub-agent before starting the next. Collect its report ("what changed", "Existing tests changed").
+
+For items of kind `answer`, write the answer yourself from the code and the plan; no sub-agent, no change.
+
+## Verify, commit, push
+
+Only if at least one item changed files:
+
+1. **Verification Sub-Agent** (as in `/implement`). CODE FAILURE → **Fix Sub-Agent** with the log, verify again, up to 3 cycles. Still failing → STOP `code-failure-after-3-cycles`. INFRASTRUCTURE FAILURE (with the provisioning commands it ran) → STOP `infrastructure-failure`.
+2. Reported changes to existing tests go into their own `existing-test:` commit first, and are listed in the summary note under "Changed existing tests — needs approval".
+3. Commit:
+   ```
+   Address review comments on !MR_IID
+
+   - <one line per change item>
+
+   Review-Notes: <the note ids of the change items, comma-separated>
+   ```
+   No AI attribution, no "Generated with" footer.
+4. `git push origin "$BRANCH"` — plain push, never `--force`, never rebase. Rejected because the branch moved → STOP `git-push-failed` (someone else pushed; the next round starts from their state).
+
+## Redeploy
+
+If files changed and `WI_IID` is known:
+
+```bash
+DEPLOY_OUTPUT=$(./do test-deploy ${WI_IID} 2>&1) || DEPLOY_FAILED=true
+```
+
+Run it in the worktree. On success take the printed URL as `LIVE_URL` and, if the MR description has a `## Live URL` section with another URL, update that section (PUT the MR). Deploy failure is not a STOP: report it in the summary.
+
+## Answer
+
+1. In **each discussion** of a handled note, reply (project language):
+   ```bash
+   curl -s -X POST -H "PRIVATE-TOKEN: $GITLAB_TOKEN" -H "Content-Type: application/json" \
+     "https://gitlab.com/api/v4/projects/PROJECT/merge_requests/MR_IID/discussions/DISCUSSION_ID/notes" \
+     --data-raw "$(jq -n --arg body "$BODY" '{body: $body}')"
+   ```
+   `BODY`: one to three sentences — what was changed and where, or the answer to the question — then `Commit: <short sha>` when code changed, then the marker. Do not resolve the thread: the reviewer resolves it.
+2. One **summary note** on the MR:
+   ```
+   ✅ Review comments addressed and test environment redeployed: <LIVE_URL>
+
+   - <item>: <one line>
+   Commit: <short sha>
+
+   <!-- dev:revise -->
+   ```
+   No code changed (only answers) → `✅ Review comments answered.` Deploy failed → `⚠️ Changes pushed, test deploy failed.` with a short log excerpt.
+3. Log a completion summary to stdout (items, commit, branch, MR URL, live URL), print `wi-status … "step":"done"`, exit.
+
+## Failure reporting
+
+On every STOP path: post one MR note (project language), print `wi-status … "step":"stopped"`, exit. Do **not** add the `failed` label: the MR stays valid, and the next comment starts the next round.
+
+```
+❌ Revision stopped — <item or "verification">
+
+Reason: <code-failure-after-3-cycles | infrastructure-failure | git-push-failed | setup-failed>
+<one-paragraph excerpt>
+
+Branch: <BRANCH> (pushed: no)
+
+<!-- dev:revise -->
+```
+
+## Critical rules
+
+The orchestrator NEVER:
+
+- asks questions or uses `AskUserQuestion`;
+- acts on notes outside `NOTE_IDS`, on system notes, or on notes carrying the marker;
+- posts a note without the marker;
+- works on main, creates a new branch or a new MR, rebases, or force-pushes;
+- merges the MR, approves it, resolves threads, or performs a production deploy (only `./do test-deploy`);
+- implements, fixes or verifies itself — sub-agents do that;
+- pushes without a green `./do check`;
+- changes, skips or weakens an existing test unflagged.
+
+The orchestrator ALWAYS:
+
+- works in a worktree on `origin/<source_branch>` of the MR;
+- prints `wi-plan` once and `wi-status` at every step;
+- answers every handled note in its own thread, and posts one summary note;
+- posts a failure note on every STOP path.

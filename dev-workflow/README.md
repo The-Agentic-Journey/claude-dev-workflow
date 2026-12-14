@@ -62,6 +62,10 @@ Execute a plan with sub-agent orchestration. The orchestrator:
 
 The orchestrator never implements, fixes, or verifies directly — it only delegates and commits. Sub-agents never skip tests and never change existing tests unflagged: such a change gets its own `existing-test:` commit and is listed at the top of the MR body for approval. The last phase of every plan is "Final Acceptance" (no skipped acceptance tests of the plan).
 
+### `/revise <mr-url> <note-ids>`
+
+One revision round of an open merge request, unattended (e.g. started by Stanze via `spr revise` when a reviewer comments). The scheduler passes the ids of the notes to address. The orchestrator works on the MR's own branch, turns the comments into items, delegates the changes to sub-agents, verifies with `./do check`, pushes one commit, redeploys the test environment (`./do test-deploy`) and answers every comment in its thread, plus one summary note. Every note it posts ends with `<!-- dev:revise -->`, so a scheduler can tell bot notes from reviewer notes even when both use the same token. Progress uses the same `wi-plan` / `wi-status` lines as `/implement`. It never merges, rebases, force-pushes or resolves threads.
+
 ## Skills
 
 ### `verification-required`
