@@ -177,6 +177,19 @@ Rules:
 - The VM is a disposable sandbox with passwordless sudo — if a missing system tool is the root cause, install it (e.g. `sudo apt-get install -y <pkg>`) instead of editing code around it
 ```
 
+## Status lines
+
+A scheduler that watches the run (e.g. Stanze) reads its progress from stdout. Print these lines as plain text, each on a line of its own, outside code blocks, exactly in this form (one compact JSON object, no line breaks inside):
+
+- Once, right after analysing the plan:
+  `wi-plan {"phases":[{"nr":1,"name":"<phase name>","goal":"<first sentence of the phase goal>"}, …]}` — every phase of the plan in order, the Final Acceptance phase included; `nr` as in the plan heading.
+- At every step of the run:
+  `wi-status {"phase":<nr>,"step":"<step>","round":<n>,"note":"<one short sentence: what happens now>"}`
+
+`step` is one of `implement` (implementation sub-agent launched), `verify` (verification sub-agent launched), `fix` (fix sub-agent launched; `round` = verify-fix cycle 1–3), `commit` (phase commit created and pushed), `mr` (merge request being created), `deploy` (test deploy running), `done` (summary logged), `stopped` (a STOP path, after the failure comment). For `mr`, `deploy`, `done` and `stopped` use the phase number of the last phase worked on. `round` is 1 except for `fix` and the `verify` that follows it. On resume, print `wi-status {"phase":<nr>,"step":"commit","round":1,"note":"already done"}` once for every phase found done before continuing.
+
+The lines are for observers only: they change nothing in the procedure below, and a run never waits for or reads them.
+
 ## Orchestration Process
 
 ### 1. Analyze the plan
@@ -184,6 +197,7 @@ Rules:
 - Read the plan content completely (the work item description, or the external plan file it points to)
 - Identify all phases
 - Create a task list with all phases
+- Print the `wi-plan` line (see Status lines)
 
 ### 2. Create worktree
 
