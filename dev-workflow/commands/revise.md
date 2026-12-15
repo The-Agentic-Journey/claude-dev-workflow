@@ -132,7 +132,7 @@ If files changed and `WI_IID` is known:
 DEPLOY_OUTPUT=$(./do test-deploy ${WI_IID} 2>&1) || DEPLOY_FAILED=true
 ```
 
-Run it in the worktree. On success take the printed URL as `LIVE_URL` and, if the MR description has a `## Live URL` section with another URL, update that section (PUT the MR). Deploy failure is not a STOP: the live acceptance treats it as its first finding.
+Run it in the worktree. On success take the printed URL as `LIVE_URL` and, if the MR description has a `## Live URL` section with another URL, update that section (PUT the MR). Fill or refresh the login block under the URL the same way (`/implement` § Login block), also when the URL is unchanged. Deploy failure is not a STOP: the live acceptance treats it as its first finding.
 
 ## Live acceptance
 

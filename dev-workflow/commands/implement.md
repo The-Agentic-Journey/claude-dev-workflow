@@ -325,6 +325,8 @@ MR body:
 
 ${LIVE_URL:-deploy failed or not available}
 
+[login block, see "Login block" below — filled after the test deploy]
+
 ## Acceptance Criteria
 
 [from the plan — as a checklist, all checked]
@@ -339,6 +341,8 @@ ${LIVE_URL:-deploy failed or not available}
 Closes #N
 ```
 
+**Login block.** Under the URL in `## Live URL`, a reviewer needs to log in without asking anyone. Fill it from `DEPLOY_OUTPUT`, nowhere else: how to log in (e.g. "request a magic link on the login page, open it in Mailpit: <mail UI URL>") and one line per test user with login and role. Never post a password: for a password login write "password: in the `./do test-deploy` output". Before the deploy, or when the output names no users, write `Login: not available`.
+
 **Project-required MR sections.** If CLAUDE.md prescribes sections for every MR description (for example a list of touched human-owned/CODEOWNERS files with links), add them to the body exactly as CLAUDE.md describes, filled from the branch diff (`git diff --name-only main...HEAD`), before `Closes #N`. They are part of the fixed body: keep them when the body is updated after the test deploy.
 
 If MR creation fails, STOP (see Failure Reporting). The branch is pushed; a human can create the MR manually.
@@ -351,7 +355,7 @@ DEPLOY_OUTPUT=$(./do test-deploy ${WI_IID} 2>&1) || DEPLOY_FAILED=true
 
 Capture the printed URL as `LIVE_URL`. If deploy succeeded:
 
-1. Update the MR body's `Live URL` section with the captured URL (PUT to the MR).
+1. Update the MR body's `Live URL` section with the captured URL and the login block (PUT to the MR).
 2. Post the URL as an issue comment:
    ```bash
    curl -s -X POST \
