@@ -62,8 +62,10 @@ git fetch origin
 git for-each-ref --sort=-committerdate --format='%(refname:lstrip=3)' "refs/remotes/origin/feat/wi-N-*"
 ```
 
-- **`progress` label and a branch found** → **resume**: use that branch (the most recently committed one if there are several), even if its slug differs from the current title. Determine the phases already done from its commits (`git log main..origin/<branch>`): each phase commit carries a `Work-Item-Phase:` trailer (see 3d); for commits without it (older runs), match the commit messages to the plan's phases. Log which phases are done and continue with the first phase that is not.
-- **otherwise** (no `progress` label, or no branch: the earlier run died before its first commit) → **start fresh** with a new branch.
+A work item whose last run ended in a failed live acceptance (a note with the marker `<!-- dev:live-acceptance failed -->`, see skill `live-acceptance`) is resumed the same way, with or without the `progress` label: its branch holds every phase, and only the live acceptance is left. Fetch the notes (`issues/IID/notes?sort=desc&per_page=100`); the human notes (not the bot's own, not `system`) written after the newest marker note are additional hints from the requester: they go into `FLOW_SOURCES` of the live acceptance and to every fix sub-agent of it.
+
+- **`progress` label or a failed-acceptance marker note, and a branch found** → **resume**: use that branch (the most recently committed one if there are several), even if its slug differs from the current title. Determine the phases already done from its commits (`git log main..origin/<branch>`): each phase commit carries a `Work-Item-Phase:` trailer (see 3d); for commits without it (older runs), match the commit messages to the plan's phases. Log which phases are done and continue with the first phase that is not.
+- **otherwise** (neither, or no branch: the earlier run died before its first commit) → **start fresh** with a new branch.
 
 ### Claim the work item
 
@@ -285,9 +287,36 @@ git push -u origin feat/wi-N-feature-name
 
 If `git push` fails, STOP (see Failure Reporting).
 
-### 5. Create the Merge Request
+### 5. Deploy the test environment
 
-On resume an earlier run may already have opened the MR. Look for it first:
+```bash
+DEPLOY_OUTPUT=$(./do test-deploy ${WI_IID} 2>&1) || DEPLOY_FAILED=true
+```
+
+Capture the printed URL as `LIVE_URL`. If deploy succeeded, post the URL as an issue comment:
+
+```bash
+curl -s -X POST \
+  -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+  -H "Content-Type: application/json" \
+  "https://gitlab.com/api/v4/projects/NAMESPACE%2FREPO/issues/IID/notes" \
+  -d "$(jq -n --arg body "Test environment deployed: ${LIVE_URL}" '{body: $body}')"
+```
+
+(Use whatever user-facing language CLAUDE.md prescribes; default English.)
+
+If deploy failed, do NOT stop — the code is pushed. The live acceptance (next step) treats the failed deploy as its first finding and tries to fix it.
+
+### 6. Live acceptance
+
+Invoke the skill `live-acceptance` of this plugin (Skill tool, `dev:live-acceptance`) and follow it to the end, with `CALLER=implement`, no MR, branch, worktree, `LIVE_URL`, the **whole** `DEPLOY_OUTPUT`, the acceptance criteria of the plan (plus, on a resume after a failed acceptance, the requester's notes since then) as `FLOW_SOURCES`, and the work item's author as `NOTIFY`. It uses the application on the test deployment end to end, fixes what it finds (at most 3 rounds, each verified, committed, pushed and redeployed), and returns `passed`, `failed` or `skipped` with the `## Live acceptance` section (evidence table with screenshots). Keep the last `LIVE_URL`.
+
+- **`passed` or `skipped`** → step 7, the MR, with the section in it.
+- **`failed`** → the skill has posted the section on the work item and mentioned the author. Add the `failed` label (as in Failure Reporting, without another comment), print `wi-status {"phase":"acceptance","step":"stopped","round":<n>,"note":"live acceptance failed, no MR"}`, skip step 7 and go to 8. **No MR**: a merge request is a claim that the work item works; it is not made while it does not. A deploy that never came up counts as `failed` the same way.
+
+### 7. Create the Merge Request
+
+Only after a `passed` or `skipped` live acceptance. On resume an earlier run may already have opened the MR. Look for it first:
 
 ```bash
 curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
@@ -325,7 +354,7 @@ MR body:
 
 ${LIVE_URL:-deploy failed or not available}
 
-[login block, see "Login block" below — filled after the test deploy]
+[login block, see "Login block" below — from the last test deploy]
 
 ## Acceptance Criteria
 
@@ -338,55 +367,30 @@ ${LIVE_URL:-deploy failed or not available}
 
 [sections CLAUDE.md requires for every MR description, e.g. a list of touched human-owned files — see below]
 
+[the `## Live acceptance` section returned by the skill: evidence table with screenshots]
+
 Closes #N
 ```
 
-**Login block.** Under the URL in `## Live URL`, a reviewer needs to log in without asking anyone. Fill it from `DEPLOY_OUTPUT`, nowhere else: how to log in (e.g. "request a magic link on the login page, open it in Mailpit: <mail UI URL>") and one line per test user with login and role. Never post a password: for a password login write "password: in the `./do test-deploy` output". Before the deploy, or when the output names no users, write `Login: not available`.
+**Login block.** Under the URL in `## Live URL`, a reviewer needs to log in without asking anyone. Fill it from `DEPLOY_OUTPUT`, nowhere else: how to log in (e.g. "request a magic link on the login page, open it in Mailpit: <mail UI URL>") and one line per test user with login and role. Never post a password: for a password login write "password: in the `./do test-deploy` output". When the output names no users, write `Login: not available`.
 
-**Project-required MR sections.** If CLAUDE.md prescribes sections for every MR description (for example a list of touched human-owned/CODEOWNERS files with links), add them to the body exactly as CLAUDE.md describes, filled from the branch diff (`git diff --name-only main...HEAD`), before `Closes #N`. They are part of the fixed body: keep them when the body is updated after the test deploy.
+**Project-required MR sections.** If CLAUDE.md prescribes sections for every MR description (for example a list of touched human-owned/CODEOWNERS files with links), add them to the body exactly as CLAUDE.md describes, filled from the branch diff (`git diff --name-only main...HEAD`), before `Closes #N`. They are part of the fixed body: keep them when the body of an open MR is updated on resume.
 
 If MR creation fails, STOP (see Failure Reporting). The branch is pushed; a human can create the MR manually.
 
-### 6. Deploy the test environment
-
-```bash
-DEPLOY_OUTPUT=$(./do test-deploy ${WI_IID} 2>&1) || DEPLOY_FAILED=true
-```
-
-Capture the printed URL as `LIVE_URL`. If deploy succeeded:
-
-1. Update the MR body's `Live URL` section with the captured URL and the login block (PUT to the MR).
-2. Post the URL as an issue comment:
-   ```bash
-   curl -s -X POST \
-     -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-     -H "Content-Type: application/json" \
-     "https://gitlab.com/api/v4/projects/NAMESPACE%2FREPO/issues/IID/notes" \
-     -d "$(jq -n --arg body "Test environment deployed: ${LIVE_URL}" '{body: $body}')"
-   ```
-   (Use whatever user-facing language CLAUDE.md prescribes; default English.)
-
-If deploy failed, do NOT stop — the MR exists and the code is pushed. The live acceptance (next step) treats the failed deploy as its first finding and tries to fix it.
-
-### 6b. Live acceptance
-
-Invoke the skill `live-acceptance` of this plugin (Skill tool, `dev:live-acceptance`) and follow it to the end, with `CALLER=implement`, the MR, branch, worktree, `LIVE_URL`, the **whole** `DEPLOY_OUTPUT`, and the acceptance criteria of the plan as `FLOW_SOURCES`. It runs the browser check on the test deployment, fixes what it finds (at most 3 rounds, each verified, committed, pushed and redeployed), and writes the `## Live acceptance` section with screenshots into the MR description — passed or failed. Its result does not change whether the run ends normally: the MR already exists.
-
-If the deploy failed and the live acceptance could not fix it, post the `deploy-failed` comment (see Failure Reporting) as well.
-
-### 7. Log completion summary
+### 8. Log completion summary
 
 Log to stdout (captured in the session transcript):
 - List of phases completed
 - List of commits created
 - Branch name
-- MR URL
+- MR URL (or "no MR — live acceptance failed", with the link of the note on the work item)
 - Live URL (or "deploy failed")
 - Live acceptance: passed in round n / failed after 3 fix rounds / skipped, with the fix commits
 
 This is informational only — there is no interactive user reading the terminal.
 
-### 8. Exit
+### 9. Exit
 
 After the summary is logged, exit cleanly. The scheduler tracks all cross-command state (session_id, last_seen_note_id, VM status) in its own state on the scheduler host.
 
@@ -407,7 +411,7 @@ Branch: <branch> (pushed: <yes|no>)
 Worktree: <absolute-worktree-path>
 ```
 
-`reason-class` is one of: `code-failure-after-3-cycles`, `infrastructure-failure`, `git-push-failed`, `mr-creation-failed`, `claim-failed`, `plan-parse-failed`, `deploy-failed`.
+`reason-class` is one of: `code-failure-after-3-cycles`, `infrastructure-failure`, `git-push-failed`, `mr-creation-failed`, `claim-failed`, `plan-parse-failed`.
 
 Post via the notes API, then add the `failed` label:
 
@@ -425,7 +429,7 @@ curl -s -X PUT \
 
 After posting, stop. Do NOT retry.
 
-For `deploy-failed` specifically: **not** a STOP — the MR exists and the work is done. Post the failure comment, but skip the `failed` label and finish normally.
+A failed live acceptance (including a test deploy that never comes up) is reported by the skill `live-acceptance` itself: its note on the work item, with the evidence table and a mention of the author, is the failure comment. Add only the `failed` label (see step 6).
 
 ## Critical Rules
 
@@ -451,11 +455,10 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 - Pushes the branch after every green commit.
 - Resumes on the existing `feat/wi-N-*` branch when the work item already has the `progress` label, skipping the phases committed there.
 - Ends every phase commit with the `Work-Item-Phase:` trailer.
-- Creates the MR before deploying the test env (so the MR body can be updated with the URL).
-- Runs `./do test-deploy` after the MR is created.
-- Runs the live acceptance (skill `live-acceptance`) after the test deploy, also when the deploy failed, and puts its result into the MR description.
+- Runs `./do test-deploy` after the last phase is pushed, and the live acceptance (skill `live-acceptance`) after it, also when the deploy failed.
+- Creates the MR only after a passed (or skipped) live acceptance, with the evidence table in it. A failed live acceptance ends without an MR: evidence table on the work item, author mentioned, `failed` label.
 - Posts the test URL as an issue comment when deploy succeeds.
-- Posts a failure comment + adds the `failed` label on every STOP path (`deploy-failed` is the only exception that posts without the label).
+- Posts a failure comment + adds the `failed` label on every STOP path (for a failed live acceptance the skill's note is that comment).
 
 ### Sub-Agents NEVER:
 
@@ -480,9 +483,11 @@ For `deploy-failed` specifically: **not** a STOP — the MR exists and the work 
 | `./do check` fails with a genuine infrastructure error (network/DNS outage, mounted-volume permissions, or a provisioning command that itself failed) | Post failure comment + `failed` label, stop. Report MUST include the provisioning command(s) attempted and their output. Do NOT retry. |
 | `git push` fails | Post failure comment + `failed` label, stop. Local commits remain in the worktree. |
 | MR creation fails | Post failure comment + `failed` label, stop. Branch is pushed; a human can create the MR manually. |
-| `./do test-deploy` fails | First finding of the live acceptance, fixed there (up to 3 rounds). Still failing → `deploy-failed` warning comment (no `failed` label). Finish normally — MR exists, code is pushed. |
+| `./do test-deploy` fails | First finding of the live acceptance, fixed there (up to 3 rounds). Still failing → failed live acceptance (next row). |
 | Live acceptance finds a bug | Fix, `./do check`, commit `Live acceptance fixes (round n)`, push, redeploy, check all flows again — up to 3 fix rounds (skill `live-acceptance`). |
-| Live acceptance still fails after 3 fix rounds | `## Live acceptance` section marked failed with the finding and screenshots, plus an MR note. No `failed` label. Finish normally. |
+| Live acceptance still fails after 3 fix rounds | No MR. Note on the work item: reason in the first sentence, mention of the author, evidence table with screenshots, open findings, branch. `failed` label. The next start of the work item resumes on the branch and runs only the live acceptance again, with the author's new notes as hints. |
+| Live acceptance passed (or skipped: no browser tool) | MR with the evidence table before `Closes #N`. |
+| Browser sub-agent reports a flow as passed without reaching its last checkpoint | Not proven = failed; the flow runs again, to the end. |
 | `./do test-deploy` prints no test user a flow needs | A finding of the live acceptance: the fix sub-agent makes `./do test-deploy` create and print the fixed test user. |
 | Existing test must change (reported by a sub-agent) | Own `existing-test:` commit before the phase commit, listed at the top of the MR body. No question, no stop. |
 | Description points to a plan file (`Plan: PATH`) and has no phases of its own | The file on `origin/main` is the plan; the rest of the description is context. |

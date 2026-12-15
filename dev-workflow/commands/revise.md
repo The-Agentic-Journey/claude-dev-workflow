@@ -41,7 +41,7 @@ The bot usually posts with a reviewer's own token, so the author does not tell b
    curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
      "https://gitlab.com/api/v4/projects/PROJECT/merge_requests/MR_IID/discussions?per_page=100&page=P"
    ```
-   For every id in `NOTE_IDS` find its note and its discussion. Keep: `discussion_id`, author name, `body`, for diff notes the `position` (`new_path`, `new_line` / `old_line`, `head_sha`), and the earlier notes of the same discussion as context.
+   For every id in `NOTE_IDS` find its note and its discussion. Keep: `discussion_id`, author name and username, `body`, for diff notes the `position` (`new_path`, `new_line` / `old_line`, `head_sha`), and the earlier notes of the same discussion as context.
    - Drop ids that are not found, are `system` notes or carry the marker; log each dropped id with the reason.
    - Nothing left → exit without posting.
 5. Read CLAUDE.md for conventions, including the user-facing language for GitLab comments (default English) and MR sections it requires.
@@ -136,7 +136,7 @@ Run it in the worktree. On success take the printed URL as `LIVE_URL` and, if th
 
 ## Live acceptance
 
-If files changed: invoke the skill `live-acceptance` of this plugin (Skill tool, `dev:live-acceptance`) and follow it to the end, with `CALLER=revise`, the MR, `BRANCH`, `WI_IID`, the worktree, `LIVE_URL`, the **whole** `DEPLOY_OUTPUT`, and as `FLOW_SOURCES` the acceptance criteria of the work item (fetch issue `WI_IID`, plan content exactly as `/implement` loads it) **plus** the notes of this round. All flows of the work item are checked, not only what the reviewer commented on — the bug nobody commented on is the one this step exists for. Fixes from it go into their own commits (`Live acceptance fixes (round n)`), pushed and redeployed by the skill.
+If files changed: invoke the skill `live-acceptance` of this plugin (Skill tool, `dev:live-acceptance`) and follow it to the end, with `CALLER=revise`, the MR, `BRANCH`, `WI_IID`, the worktree, `LIVE_URL`, the **whole** `DEPLOY_OUTPUT`, and as `FLOW_SOURCES` the acceptance criteria of the work item (fetch issue `WI_IID`, plan content exactly as `/implement` loads it) **plus** the notes of this round, and as `NOTIFY` the authors of the notes of this round (by username). The flows use the application end to end, from every affected role, as the skill requires — not only whether the commented spot looks right. All flows of the work item are checked, not only what the reviewer commented on — the bug nobody commented on is the one this step exists for. Fixes from it go into their own commits (`Live acceptance fixes (round n)`), pushed and redeployed by the skill.
 
 Only answers, no files changed → no live acceptance.
 
@@ -158,7 +158,7 @@ Only answers, no files changed → no live acceptance.
 
    <!-- dev:revise -->
    ```
-   Followed by the `## Live acceptance` section of the skill (result, table with screenshots, fix rounds). No code changed (only answers) → `✅ Review comments answered.` Deploy still failed after the live acceptance → `⚠️ Changes pushed, test deploy failed.` with a short log excerpt. Live acceptance failed → the first line reads `⚠️ Review comments addressed, live acceptance failed after 3 fix rounds: <LIVE_URL>`.
+   Followed by the `## Live acceptance` section of the skill (result, table with screenshots, fix rounds). No code changed (only answers) → `✅ Review comments answered.` Deploy still failed after the live acceptance → `⚠️ Changes pushed, test deploy failed.` with a short log excerpt. Live acceptance failed → the first line reads `❌ Live acceptance failed after 3 fix rounds: <flow> — <observed>.`, followed by a line mentioning `@<NOTIFY>`.
 3. Log a completion summary to stdout (items, commit, branch, MR URL, live URL, live acceptance result), print `wi-status … "step":"done"`, exit.
 
 ## Failure reporting
