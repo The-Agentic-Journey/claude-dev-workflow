@@ -71,11 +71,12 @@ One revision round of an open merge request, unattended (e.g. started by Stanze 
 ### `live-acceptance`
 
 The shared last loop of `/implement` and `/revise` (since 2.13.0):
-- After the test deploy, a browser sub-agent logs in with the test users that `./do test-deploy` prints and walks every flow of the acceptance criteria itself, through the Playwright MCP tools — no scripts
-- Every checkpoint is proven with a screenshot; the screenshots go into a `## Live acceptance` section of the MR
+- After the test deploy, a browser sub-agent logs in with the test users that `./do test-deploy` prints and uses the application itself, through the Playwright MCP tools — no scripts
+- Every flow goes through to the effect (save, reload, the result where the user meets it) and cross-checks every role the change touches; "the new control is visible" never closes a flow (since 2.14.0)
+- Every checkpoint is proven with a screenshot, collected in a `## Live acceptance` evidence table
 - A bug it finds is fixed, verified (`./do check`), pushed and redeployed, then all flows are checked again — at most 3 fix rounds
-- Still failing after 3 rounds: the MR says so, with the finding and screenshots; the MR is created in any case
-- `/revise` checks all flows of the work item, not only what the reviewer commented on
+- `/implement`: passed → the MR is opened with the evidence table. Failed after 3 rounds → no MR; the table goes onto the work item, the author is mentioned, label `failed`. Starting the work item again resumes on the branch and runs only the live acceptance, with the author's new notes as hints (since 2.14.0)
+- `/revise` checks all flows of the work item, not only what the reviewer commented on; on failure the summary note mentions the reviewers
 
 ### `verification-required`
 
