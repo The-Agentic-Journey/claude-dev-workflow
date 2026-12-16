@@ -56,7 +56,7 @@ The bot usually posts with a reviewer's own token, so the author does not tell b
 
 ## Acknowledge
 
-Post one MR note (project language; English default), then continue:
+The scheduler may already have told the reviewers that their comments arrived. If the MR has a note that carries the marker, starts with `🛠️` and is newer than the oldest note in `NOTE_IDS`, post nothing here. Otherwise post one MR note (project language; English default), then continue:
 
 ```
 🛠️ Working on N review comment(s)…
@@ -71,7 +71,7 @@ German: `🛠️ Arbeite an N Anmerkung(en) …`.
 Read the selected notes with their context (thread, file, line, diff around it: `git -C <worktree> diff origin/main...HEAD -- <file>`). Turn them into **items**, in note order:
 
 - one item per change request; several notes that ask for the same change form one item;
-- a note that is a question or a remark, not a change request, is an item of kind `answer` (no code, answered in the thread);
+- a note that is a question, a remark or a request outside the code (set a variable, check a pipeline, merge), not a change request, is an item of kind `answer` (no code, answered in the thread after checking, see "Check before you answer");
 - an unclear request: take the most literal, straightforward reading. Never ask.
 
 Every item names the note ids it covers. Then print the plan (see Status lines): the items as phases `1…n`, followed by phase `n+1` "Verify, push and redeploy".
@@ -105,7 +105,24 @@ Make the smallest change that does what the reviewer asks. Do not refactor aroun
 
 Wait for each sub-agent before starting the next. Collect its report ("what changed", "Existing tests changed").
 
-For items of kind `answer`, write the answer yourself from the code and the plan; no sub-agent, no change.
+For items of kind `answer`, write the answer yourself from the code, the plan and what you checked; no sub-agent, no change.
+
+### Check before you answer
+
+Never hand a question or a to-do back to a person without looking first whether it is already done. `GITLAB_TOKEN` reads the project; use it (GET only):
+
+- CI/CD variable set? Never print or post its value:
+  ```bash
+  curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+    "https://gitlab.com/api/v4/projects/PROJECT/variables/KEY" \
+    | jq '{key, protected, masked, hidden, environment_scope, message, is_set: (.hidden == true or ((.value // "") != ""))}'
+  ```
+  A hidden variable never returns its value: `hidden: true` means it is set. On 404 look at the parent group (`/groups/GROUP/variables/KEY`) before you say it is missing; 403 means "could not check", not "missing".
+- Pipeline, job, deployment, other MR or work item: read its state (`/pipelines`, `/jobs`, `/deployments`, `/merge_requests`, `/issues`).
+- What happens on merge: read the CI config (`.gitlab-ci.yml`) against the files this MR changes. Never ask for a manual pipeline, deploy or infrastructure step that the merge triggers by itself.
+- Behaviour of the test environment: read the URL, or the result of the last live acceptance.
+
+Then answer with the fact: "The token is set. You can merge; it goes live on its own." Only what is really still open goes to a person: one sentence, who and what. Reading is all you do here: never set a variable, start a production pipeline or merge.
 
 ## Verify, commit, push
 
@@ -152,17 +169,17 @@ In **every** round, also when only questions were answered and nothing was redep
      "https://gitlab.com/api/v4/projects/PROJECT/merge_requests/MR_IID/discussions/DISCUSSION_ID/notes" \
      --data-raw "$(jq -n --arg body "$BODY" '{body: $body}')"
    ```
-   `BODY`: one to three sentences — what was changed and where, or the answer to the question — then `Commit: <short sha>` when code changed, then the marker. Do not resolve the thread: the reviewer resolves it.
-2. One **summary note** on the MR:
+   `BODY`: at most two sentences, written as `/implement` § Notes for people demands — what the user notices now, or the checked answer to the question — then `Commit: <short sha>` when code changed, then the marker. Do not resolve the thread: the reviewer resolves it.
+2. If files changed, one **summary note** on the MR (same rules; only answers → no summary note, the threads say it all):
    ```
    ✅ Review comments addressed and test environment redeployed: <LIVE_URL>
 
-   - <item>: <one line>
+   - <item>: <one short line, what the user notices>
    Commit: <short sha>
 
    <!-- dev:revise -->
    ```
-   Followed by the `## Live acceptance` section of the skill (result, table with screenshots, fix rounds). No code changed (only answers) → `✅ Review comments answered.` Deploy still failed after the live acceptance → `⚠️ Changes pushed, test deploy failed.` with a short log excerpt. Live acceptance failed → the first line reads `❌ Live acceptance failed after 3 fix rounds: <flow> — <observed>.`, followed by a line mentioning `@<NOTIFY>`.
+   Followed by the `## Live acceptance` section of the skill (result, table with screenshots, fix rounds). Deploy still failed after the live acceptance → `⚠️ Changes pushed, test deploy failed.` with a short log excerpt. Live acceptance failed → the first line reads `❌ Live acceptance failed after 3 fix rounds: <flow> — <observed>.`, followed by a line mentioning `@<NOTIFY>`.
 3. Log a completion summary to stdout (items, commit, branch, MR URL, live URL, result of the Live URL check, live acceptance result), print `wi-status … "step":"done"`, exit.
 
 ## Failure reporting
@@ -173,7 +190,7 @@ On every STOP path: post one MR note (project language), print `wi-status … "s
 ❌ Revision stopped — <item or "verification">
 
 Reason: <code-failure-after-3-cycles | infrastructure-failure | git-push-failed | setup-failed>
-<one-paragraph excerpt>
+<one plain sentence: what does not work; then at most five lines of the error>
 
 Branch: <BRANCH> (pushed: no)
 
@@ -197,6 +214,7 @@ The orchestrator ALWAYS:
 
 - works in a worktree on `origin/<source_branch>` of the MR;
 - prints `wi-plan` once and `wi-status` at every step;
-- answers every handled note in its own thread, and posts one summary note;
+- checks with the GitLab API what can be checked before it answers or hands something to a person;
+- answers every handled note in its own thread, short and without tech speak, and posts one summary note when files changed;
 - runs the live acceptance (skill `live-acceptance`) over all flows of the work item when files changed, and puts its result into the summary note and the MR description;
 - posts a failure note on every STOP path.

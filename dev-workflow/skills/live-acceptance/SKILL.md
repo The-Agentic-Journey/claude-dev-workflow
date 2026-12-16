@@ -73,8 +73,15 @@ Rules for the flows — a flow that breaks one is too shallow; extend it before 
 2. **Every role the change touches.** If one role changes something that another role sees or must not see, the flow
    logs in as the other role and checks it (the admin's override is active for the admin, the therapist sees nothing
    of it).
-3. **Every case the criterion names.** Each option of a select that changes behaviour, each state the criterion lists
-   (empty, error, wrong input, no permission) gets its checkpoint.
+3. **Every case a user can reach, named or not.** Each state the criterion lists gets its checkpoint. On top, for
+   every input, list, upload or selection the change adds or alters, try what the criterion does **not** mention:
+   - a second, clearly different value. If the list comes from real data (branches, customers, files), pick an entry
+     that differs in kind from the one in the criterion (an old one, one without the expected content);
+   - a value that cannot work: empty, missing content, wrong format, no permission, whichever the screen allows;
+   - the action twice, and once more after a reload.
+   Expected every time: it works, or the user reads in plain words what is wrong and can go on. A 5xx, a raw error
+   text, an endless spinner or no reaction is a **finding**, even if no criterion mentions the case. Example: "Load
+   from branch" was only checked with a branch that had the files; every branch without them answered HTTP 500.
 4. **The neighbourhood.** For every screen or endpoint the branch changed (`git diff --name-only origin/main...HEAD`
    in `WORKTREE`) that no flow covers yet: one short flow through its main path, so a side effect does not slip
    through.
@@ -102,7 +109,9 @@ For each flow: start from a fresh page (navigate to the base URL; log out or use
 Do every step to its end — choose, type, submit, save, wait for the result. Seeing that a control exists is not a
 step done. At every checkpoint: take a snapshot, compare with the expected result, take a screenshot with a filename
 `r<round>-<flow-nr>-<checkpoint-nr>.png`. A checkpoint passes only if you saw the expected result yourself in the
-page; if you could not reach it, it fails. On the first deviation in a flow: take a screenshot, read the console
+page; if you could not reach it, it fails. After the planned steps of a flow, explore for up to ten more actions: use
+the changed screen the way an impatient or careless user would (other entries of the list, empty input, double click,
+back button, reload), and report every error, dead end or misleading message, with a screenshot. On the first deviation in a flow: take a screenshot, read the console
 messages and the failed network requests, then continue with the next flow. If something looks wrong that no
 checkpoint asks about (an error toast, a 500 in the network log, broken layout, wrong data), report it too.
 
@@ -112,6 +121,7 @@ Report, per flow:
   FLOW <nr> <name>: PASS | FAIL
   - checkpoint <nr>: expected … / observed … / screenshot <path as returned by the tool>
   - on FAIL: the step that failed, console errors, failed requests (method, URL, status) — short excerpts
+  - explored: <what you tried beyond the steps> → <what happened>
   - other observations: …
 End with one line: RESULT: ALL PASS | <n> FLOW(S) FAILED
 ```
@@ -121,7 +131,8 @@ when it starts.
 
 **Read the report critically.** A flow counts as passed only if every checkpoint has an observed result that matches
 and a screenshot. A PASS with a checkpoint skipped, observed "not checked", or a flow ended before its last
-checkpoint is a FAIL ("not proven"). An "other observation" that shows a bug (error, 500, wrong data) is a finding
+checkpoint is a FAIL ("not proven"), and so is a flow on a changed screen without an `explored` line. An "explored" or
+"other observation" that shows a bug (error, 500, wrong data) is a finding
 even in a passed flow.
 
 A deploy that failed (`LIVE_URL` empty) is the first finding: skip the browser sub-agent in that round and go to 3
@@ -159,7 +170,8 @@ curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" -F "file=@<path>" \
   "https://gitlab.com/api/v4/projects/PROJECT/uploads"
 ```
 
-Use the `markdown` field of the answer. Then write the section, in `LANG`:
+Use the `markdown` field of the answer. Then write the section, in `LANG`, following `/implement` § Notes for people
+(one short line per table cell, in the words of a user):
 
 ```
 ## Live acceptance
@@ -209,6 +221,8 @@ result (and for `implement` the section) to the caller.
 
 - The browser sub-agent operates the browser itself. No scripts, no generated test code, nothing committed from it.
 - Flows go through to the effect and cross-check every affected role. "Is visible" never closes a flow.
+- Flows also try what no criterion mentions: a different value, one that cannot work, the action twice. A server error
+  is always a finding.
 - Every round checks **all** flows, not only the one that failed before.
 - At most 3 fix rounds. Then the result is `failed`, visibly: on the work item with a mention (`implement`), in the MR
   with a mention (`revise`).
