@@ -193,6 +193,28 @@ A scheduler that watches the run (e.g. Stanze) reads its progress from stdout. P
 
 The lines are for observers only: they change nothing in the procedure below, and a run never waits for or reads them.
 
+## Notes for people
+
+Applies to every note and MR text this plugin posts on GitLab (`/implement`, `/revise`, skill `live-acceptance`). The
+readers decide about the product; many are not developers.
+
+1. **80 % shorter.** Write what you want to say, then delete four fifths. An answer in a thread has at most two
+   sentences.
+2. **No tech speak.** Say what the user of the app notices now, not how it was built. No file names, routes, status
+   codes, libraries, variable or command names; the commit is the trail for developers. Exception: the reviewer used
+   the term or asks for the technical reason.
+   - Not: "`GET /branches` returned 500 because `ca-certificates` was missing in the runtime image."
+   - But: "Fixed: the branch list loads again."
+3. **Result first.** Then, only if someone has to act: who, and what exactly. One request per note.
+4. **Nothing about yourself.** No explanation of your rules, limits or what is "outside this run".
+   Nor a list of manual operations (variables, pipelines, infrastructure, deploy commands): it makes people believe
+   they have to deploy by hand. If merging deploys (read the CI config), the only next step is "Can be merged; it
+   goes live on its own".
+5. **Say it once.** The summary does not repeat what the thread already says.
+
+Fixed parts stay as they are: markers, evidence table, "Changed existing tests", login block, reason class and branch
+in failure notes.
+
 ## Orchestration Process
 
 ### 1. Analyze the plan
@@ -414,7 +436,7 @@ Comment body (English default — substitute the project's user-facing language 
 ❌ Implementation stopped — Phase: <name>
 
 Reason: <reason-class>
-<one-paragraph error excerpt or details>
+<one plain sentence: what does not work; then at most five lines of the error>
 
 Log: <log-path or "none">
 Branch: <branch> (pushed: <yes|no>)

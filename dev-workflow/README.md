@@ -64,7 +64,7 @@ The orchestrator never implements, fixes, or verifies directly — it only deleg
 
 ### `/revise <mr-url> <note-ids>`
 
-One revision round of an open merge request, unattended (e.g. started by Stanze via `spr revise` when a reviewer comments). The scheduler passes the ids of the notes to address. The orchestrator works on the MR's own branch, turns the comments into items, delegates the changes to sub-agents, verifies with `./do check`, pushes one commit, redeploys the test environment (`./do test-deploy`) and answers every comment in its thread, plus one summary note. Every note it posts ends with `<!-- dev:revise -->`, so a scheduler can tell bot notes from reviewer notes even when both use the same token. Progress uses the same `wi-plan` / `wi-status` lines as `/implement`. It never merges, rebases, force-pushes or resolves threads.
+One revision round of an open merge request, unattended (e.g. started by Stanze via `spr revise` when a reviewer comments). The scheduler passes the ids of the notes to address. The orchestrator works on the MR's own branch, turns the comments into items, delegates the changes to sub-agents, verifies with `./do check`, pushes one commit, redeploys the test environment (`./do test-deploy`) and answers every comment in its thread, plus one summary note when files changed. Before it answers or hands something over, it looks the fact up itself (CI variable set? pipeline green?). Notes are short and without tech speak (`/implement` § Notes for people, since 2.16.0). Every note it posts ends with `<!-- dev:revise -->`, so a scheduler can tell bot notes from reviewer notes even when both use the same token. Progress uses the same `wi-plan` / `wi-status` lines as `/implement`. It never merges, rebases, force-pushes or resolves threads.
 
 ## Skills
 
@@ -73,6 +73,7 @@ One revision round of an open merge request, unattended (e.g. started by Stanze 
 The shared last loop of `/implement` and `/revise` (since 2.13.0):
 - After the test deploy, a browser sub-agent logs in with the test users that `./do test-deploy` prints and uses the application itself, through the Playwright MCP tools — no scripts
 - Every flow goes through to the effect (save, reload, the result where the user meets it) and cross-checks every role the change touches; "the new control is visible" never closes a flow (since 2.15.0)
+- Flows also try what no criterion mentions (another value, one that cannot work, the action twice), and the browser sub-agent explores the changed screens; a server error is always a finding (since 2.16.0)
 - Every checkpoint is proven with a screenshot, collected in a `## Live acceptance` evidence table
 - A bug it finds is fixed, verified (`./do check`), pushed and redeployed, then all flows are checked again — at most 3 fix rounds
 - `/implement`: passed → the MR is opened with the evidence table. Failed after 3 rounds → no MR; the table goes onto the work item, the author is mentioned, label `failed`. Starting the work item again resumes on the branch and runs only the live acceptance, with the author's new notes as hints (since 2.15.0)
