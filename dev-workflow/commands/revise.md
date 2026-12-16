@@ -140,6 +140,10 @@ If files changed: invoke the skill `live-acceptance` of this plugin (Skill tool,
 
 Only answers, no files changed → no live acceptance.
 
+## Live URL check
+
+In **every** round, also when only questions were answered and nothing was redeployed, and after the last redeploy of the live acceptance: run the check from `/implement` § Live URL check on the MR description. An MR opened by an older version of this plugin, or before the block existed, gets completed here. Skip it only when `WI_IID` is unknown or the project has no test deploy. Do not answer before it is done.
+
 ## Answer
 
 1. In **each discussion** of a handled note, reply (project language):
@@ -159,7 +163,7 @@ Only answers, no files changed → no live acceptance.
    <!-- dev:revise -->
    ```
    Followed by the `## Live acceptance` section of the skill (result, table with screenshots, fix rounds). No code changed (only answers) → `✅ Review comments answered.` Deploy still failed after the live acceptance → `⚠️ Changes pushed, test deploy failed.` with a short log excerpt. Live acceptance failed → the first line reads `❌ Live acceptance failed after 3 fix rounds: <flow> — <observed>.`, followed by a line mentioning `@<NOTIFY>`.
-3. Log a completion summary to stdout (items, commit, branch, MR URL, live URL, live acceptance result), print `wi-status … "step":"done"`, exit.
+3. Log a completion summary to stdout (items, commit, branch, MR URL, live URL, result of the Live URL check, live acceptance result), print `wi-status … "step":"done"`, exit.
 
 ## Failure reporting
 

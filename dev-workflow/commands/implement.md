@@ -374,6 +374,16 @@ Closes #N
 
 **Login block.** Under the URL in `## Live URL`, a reviewer needs to log in without asking anyone. Fill it from `DEPLOY_OUTPUT`, nowhere else: how to log in (e.g. "request a magic link on the login page, open it in Mailpit: <mail UI URL>") and one line per test user with login and role. Never post a password: for a password login write "password: in the `./do test-deploy` output". When the output names no users, write `Login: not available`.
 
+**Live URL check.** Mandatory after the MR was created or updated, before the completion summary. Read the description back from GitLab (GET the MR — not the text you meant to send) and compare its `## Live URL` section with `DEPLOY_OUTPUT`. It must contain:
+
+1. the app URL;
+2. the URL of every helper a reviewer needs to log in, above all the mail UI when login runs over a mailed link;
+3. how to log in, and at least one test user per role, with login and role.
+
+Anything missing → add it (PUT the MR, rest of the description unchanged) and read it back again. The app URL alone never passes while the deploy prints more. `Login: not available` passes only when the deploy really prints no users. Still incomplete after the second read → say so in an MR note, naming what is missing.
+
+Without a `DEPLOY_OUTPUT` in this run (nothing was redeployed), take the same facts from what the project's `./do test-deploy` script prints at its end, with the work item's IID filled in. Read the script, do not deploy for this, and write a URL only if it answers (`curl -sI`).
+
 **Project-required MR sections.** If CLAUDE.md prescribes sections for every MR description (for example a list of touched human-owned/CODEOWNERS files with links), add them to the body exactly as CLAUDE.md describes, filled from the branch diff (`git diff --name-only main...HEAD`), before `Closes #N`. They are part of the fixed body: keep them when the body of an open MR is updated on resume.
 
 If MR creation fails, STOP (see Failure Reporting). The branch is pushed; a human can create the MR manually.
@@ -385,7 +395,7 @@ Log to stdout (captured in the session transcript):
 - List of commits created
 - Branch name
 - MR URL (or "no MR — live acceptance failed", with the link of the note on the work item)
-- Live URL (or "deploy failed")
+- Live URL (or "deploy failed"), and the result of the Live URL check: complete / completed now / incomplete, with what is missing
 - Live acceptance: passed in round n / failed after 3 fix rounds / skipped, with the fix commits
 
 This is informational only — there is no interactive user reading the terminal.
@@ -438,7 +448,7 @@ A failed live acceptance (including a test deploy that never comes up) is report
 - Asks questions — NEVER use `AskUserQuestion`. Fully unattended. No exceptions.
 - Runs `./do check` itself — delegate to a verification sub-agent.
 - Performs a production deploy — only `./do test-deploy` is allowed. The bot has no production credentials and must never invoke anything resembling a prod deploy (`./do deploy`, `kubectl apply`, `helm upgrade`, etc.).
-- Runs unrelated shell commands — only: `git`, `curl` for GitLab API calls, `./do test-deploy`, `jq`, and the sub-agent dispatcher. (Sub-agents may run `sudo` to install missing tools; the orchestrator itself does not.)
+- Runs unrelated shell commands — only: `git`, `curl` for GitLab API calls and the URL probe of the Live URL check, `./do test-deploy`, `jq`, and the sub-agent dispatcher. (Sub-agents may run `sudo` to install missing tools; the orchestrator itself does not.)
 - Second-guesses a verification verdict by running its own diagnostic commands (`which`, `apt`, `ls`, …). It trusts the verification sub-agent's classification — re-inspecting the environment to "confirm" an infra failure is itself off-spec.
 - Implements code changes itself — delegate to implementation sub-agents.
 - Fixes errors itself — delegate to fix sub-agents.

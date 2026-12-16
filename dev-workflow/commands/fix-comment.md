@@ -195,7 +195,7 @@ Run Implementation → Verification → (Fix×3) cycle:
    ```bash
    DEPLOY_OUTPUT=$(./do test-deploy ${WI_IID} 2>&1) || DEPLOY_FAILED=true
    ```
-   Extract the new live URL from `$DEPLOY_OUTPUT`.
+   Extract the new live URL from `$DEPLOY_OUTPUT`. Then run the check from `/implement` § Live URL check on the MR description (app URL, mail UI, test users), also when the URL is unchanged.
 
 4. Post final reply (use CLAUDE.md language; English default):
    ```
