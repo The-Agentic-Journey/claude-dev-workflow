@@ -68,6 +68,10 @@ One revision round of an open merge request, unattended (e.g. started by Stanze 
 
 ## Skills
 
+### `/mend <mr-url>`
+
+One mend round of an open merge request that no longer merges, unattended (since 2.17.0; e.g. started by Stanze via `spr mend` when GitLab could not rebase the MR by itself, or its pipeline is red). Rebases the MR branch onto its target, resolves conflicts through sub-agents that keep both sides' intent, verifies with `./do check` (and against the failed pipeline jobs), fixes what fails, pushes with `--force-with-lease`, redeploys the test environment and runs the live acceptance when code had to change. It always posts a note at the start and one result note at the end (what was resolved, what was fixed), with the `<!-- dev:revise -->` marker. It never merges, never uses plain `--force`.
+
 ### `live-acceptance`
 
 The shared last loop of `/implement` and `/revise` (since 2.13.0):
