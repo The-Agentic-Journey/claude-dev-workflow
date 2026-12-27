@@ -86,7 +86,7 @@ If the owner gives the same answer a convention would give, and it is the kind o
 
 ### 4. Write the briefings
 
-For each work item, draft the section that the planner will read. It replaces nothing; it is added at the top of the description:
+For each work item, draft the section that the planner will read. It is added at the top of the description and leaves the existing text as it is. The only thing it replaces is a `## Briefing` (up to its end line) from an earlier overseer conversation — there is never more than one:
 
 ```markdown
 ## Briefing
@@ -173,7 +173,7 @@ Only now:
 
 Hand the package to the unattended run as `CLAUDE.md` § Overseer describes it for this project (for example: create a task in the scheduler that runs the unattended overseer for this milestone). Pass the milestone URL and the mandate hash from step 7; everything else is in GitLab.
 
-If the project has no handover configured, say so and stop here. The package is then complete in GitLab (briefings, milestone, mandate). Name what works without a scheduler: `/dev:plan-issue <work-item-url> --mandate <file with the mandate text>` for each work item, one after the other or in parallel sub-agents, then the project's usual way to start `/dev:implement`. A work item whose planner returns `needs-answer` is not implemented: show the owner its questions, pass the answers with `--answers "Q1=A (owner)"`, and start `/dev:implement` only when the planner returns `planned`. Do not start either yourself unless the owner asks for it now.
+If the project has no handover configured, say so and stop here. The package is then complete in GitLab (briefings, milestone, mandate). Name what works without a scheduler: `/dev:plan-issue <work-item-url>` for each work item (it reads the mandate from the milestone), one after the other or in parallel sub-agents, then the project's usual way to start `/dev:implement`. A work item whose planner returns `needs-answer` is not implemented: show the owner its questions, pass the answers with `--answers "Q1=A (owner)"`, and start `/dev:implement` only when the planner returns `planned`. Do not start either as part of this command.
 
 Then tell the owner in three lines: what was handed over, where they will see progress (milestone page, board), and where questions will reach them. End of this command — do not start planning or implementing here.
 
@@ -184,4 +184,4 @@ Then tell the owner in three lines: what was handed over, where they will see pr
 3. **Owner decisions only.** Never spend the owner's attention on what conventions settle.
 4. **One approval, for the mandate.** Nothing is written to GitLab before it.
 5. **One work item per feature; existing work items first; as few new ones as possible.**
-6. **This command never plans phases, writes code, sets the start label or merges.**
+6. **This command never plans phases, writes code, sets the start label or merges.** If the owner asks for planning right after the handover, that is a new step in the session, run with `/dev:plan-issue`, not part of this command.
