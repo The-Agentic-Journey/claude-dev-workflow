@@ -98,7 +98,7 @@ Check the mandate hash, read the state, then act on what changed. One event may 
 **The owner answered a question.**
 
 - Answer to a planner question → re-run the planner with `--answers "Q1=A (owner)"` — the owner's answer as given, nothing added. If a merge since the plan's SHA touched files of the plan, run `--replan main-moved` next. Handle the result as in Start step 3; on `planned` remove the blocked label and start what is startable.
-- Answer to any other question → act as the answer says: an approval is recorded in a note with the SHA it holds for (for existing tests: `Existing tests approved: <full sha>`; for a skipped live acceptance: `Skipped live acceptance accepted`), then check "Merging" again; "revise" → post the revision request; "restart" or "hand back" as said. Then remove the blocked label.
+- Answer to any other question → act as the answer says: an approval is recorded in a note with the SHA it holds for (for a skipped live acceptance: `Skipped live acceptance accepted`), then check "Merging" again; "revise" → post the revision request; "restart" or "hand back" as said. Then remove the blocked label.
 
 **A run ended without `failed` and without a merge request** (the scheduler says so; in a local session: `progress` is set and there was no new commit or note for thirty minutes) → one restart (`/dev:implement` resumes on its branch), then ask the owner.
 
@@ -115,7 +115,7 @@ The hard limits are not yours to judge: project, work items, allowed actions, a 
 What the review checks:
 
 - Does the change deliver the briefing's acceptance — each statement, not only the tests?
-- Changes to existing tests, fixtures, stories and DSL, **derived from the diff itself, not from the MR text**: each must be either listed under "Approvals given" with a quoted source in briefing, mandate or owner answer, or be an `existing-test:` commit listed in the MR. Anything else is severe. A check that was weakened, skipped or removed to get green is always severe.
+- Changes to tests, fixtures, stories and test vocabulary, **derived from the diff itself, not from the MR text**. They are decided by the planner and by you, not by the owner, under this principle: stories look at the system from outside along real user flows, there are few of them, and a feature goes into the story whose flow it belongs to. The review lists every such change (file, what changed, in one line each) and checks each against the plan's `## Story changes`. Severe: a change the plan does not name; a new story where an existing one walks that flow; a check on behaviour the work item leaves alone that was removed, skipped or loosened; anything weakened to get green. The list goes into the `Reviewed:` note — it feeds the package report.
 - Does the live acceptance evidence in the MR show the effect for this head, not only that a control exists?
 - Anything the plan did not ask for.
 
@@ -127,7 +127,7 @@ You request a merge; you do not perform it where the scheduler offers a merge ac
 - the MR belongs to a work item of the mandate — by the scheduler's own record of the run that created it, not by the MR text; in a local session: its source branch is `feat/wi-N-*` for a work item N of the mandate, its author is the bot account, and it was created after the newest `started #N` line of the log,
 - the pipeline of the head commit is green and the head equals the reviewed SHA,
 - the verdict for that SHA is `clean`,
-- the branch has no `existing-test:` commit (`git log <target>..<reviewed sha> --grep '^existing-test:'`), and neither the MR section "Changed existing tests — needs approval" nor any `/dev:revise` or `/dev:mend` note lists an entry — or the owner approved exactly these entries and your note `Existing tests approved: <full sha>` records it for the reviewed SHA. Otherwise do not request a merge: ask the owner (A approve, B revise) and let the MR wait,
+- the `Reviewed:` note for that SHA lists the changes to tests and stories it found (or "none"). `existing-test:` commits and the MR section "Changed existing tests — needs approval" do not hold a merge back: the review has judged them, and the owner sees them in the package report,
 - the newest live acceptance result on the MR (the `## Live acceptance` section, or a newer `/dev:revise` or `/dev:mend` note) is `passed` — or `skipped` where the owner accepted that for this package — and no `❌` note is newer than it; a rebase without code changes keeps the result,
 - the branch contains the current head of its target and has no conflicts (otherwise leave it to MR care),
 - a gap between releases has passed, if § Overseer names one for this project.
@@ -154,14 +154,14 @@ A change that touches permissions or authentication, the database schema or a da
 
 ### Stopping
 
-If the scheduler reports that the owner stopped the package, or the mandate is no longer valid: start nothing, request nothing, set no label. Write the state into the package log and end the turn. Runs that are already working finish or are aborted by the scheduler, not by you. Stop on your own and ask the owner after two failed live checks in the package, or when a revert does not get green.
+If the scheduler reports that the owner stopped the package, or the mandate is no longer valid: start nothing, request nothing, set no label. Write the state into the package log and end the turn. Implementation runs that are already working run to their end and are not aborted; their merge requests stay open, and nothing is reviewed or merged after the stop. Stop on your own and ask the owner after two failed live checks in the package, or when a revert does not get green.
 
 ### Finishing
 
 When every work item of the milestone is done or handed back to the owner:
 
 1. Check the "done when" of the mandate with the project's fixed live check.
-2. Write the package report where the owner will read it: per work item one line (merged MR, live check, revision rounds), what was decided without the owner (from the plans' "Decided by planner", only what is worth knowing), what is left (blocked or handed-back work items, follow-ups created), questions that came up during planning by kind, costs if the scheduler provides them.
+2. Write the package report where the owner will read it: per work item one line (merged MR, live check, revision rounds), **every change to tests and stories in the package**, grouped by story file: what the story walks or checks now that it did not before, what was changed or removed, and why (from the `Reviewed:` notes of the merged MRs, not from the plans alone); what else was decided without the owner (from the plans' "Decided by planner", only what is worth knowing), what is left (blocked or handed-back work items, follow-ups created), questions that came up during planning by kind, costs if the scheduler provides them.
 3. Close the milestone only if nothing is left. Otherwise leave it open and say what is missing.
 4. Propose the next package in two lines — the owner cuts it with `/dev:overseer`. Do not start it.
 
@@ -178,7 +178,7 @@ When every work item of the milestone is done or handed back to the owner:
 2. **One session, resumed per event; state in GitLab.** Read the state first, every time.
 3. **You steer, you do not build, and you do not review yourself.** Labels and revision requests; the review is a sub-agent with fresh context whose verdict you pass on unchanged.
 4. **Plan in parallel, implement in parallel only where files do not overlap.**
-5. **A merge needs a green pipeline, a clean independent verdict for the same SHA, a passed live acceptance and no unapproved change to existing tests.**
+5. **A merge needs a green pipeline, a clean independent verdict for the same SHA, a passed live acceptance, and a review that has listed and judged every change to tests.** The owner sees those changes summarised in the package report.
 6. **Never start a work item twice:** log line first, then label.
 7. **A question blocks one work item, not the package.**
 8. **Never poll.** Do what is possible, request a wake-up where time must pass, then end the turn.
