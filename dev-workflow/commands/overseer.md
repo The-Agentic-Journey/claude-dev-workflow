@@ -14,7 +14,7 @@ You do not plan phases and you do not write code here. Phase plans are written l
 
 - **Connector only.** This command may run on a phone, where nobody can unlock a key or a token. Reach GitLab and GitHub **only through the connector tools of this session** (work items, notes, labels, merge requests, files, repo checkout). Never use `git` against a remote (`fetch`, `pull`, `push`, `clone`), never `glab` or `gh`, never `curl` with a token, and never ask the owner for a token. A local shell is fine for things that need no credentials, such as computing a hash.
 - Read the code at the head of `main` through the connector: single files with its file tool, or a fresh checkout with its checkout tool. Note the commit SHA you read. A local working tree may be stale; do not plan from it.
-- Find out which tools you have before the conversation starts. If you cannot create milestones or assign work items to them, say so now: in step 7 you write the briefings and the final mandate text, and the milestone is created by the handover of step 8 if it can, otherwise by the owner (create it, paste the mandate as its description, assign the work items); then you read it back and continue.
+- Find out which tools you have before the conversation starts. You need tools for milestones (list, create, read, assign work items) and for listing merge requests. If the connector of this session lacks them, say so now and name the gap (an older connector version): in step 7 the owner then creates the milestone, pastes the mandate as its description and assigns the work items, and you read it back and continue.
 - If no GitLab or GitHub connector tools are available at all, say so and stop. Do not fall back to the command line.
 - Read `CLAUDE.md`. A section `## Planning conventions` holds what is never asked (see step 3). A section `## Overseer` names project specifics: label names, the board, how the handover works.
 
@@ -169,7 +169,7 @@ Only now:
 
 1. Create new work items, if any were agreed. Fill their numbers into the briefings and the mandate.
 2. Put each `## Briefing` at the top of its work item description. Read the description back, compute the briefing hash from what was read back, write it into the mandate.
-3. Create the milestone (group milestone if the board is a group board), description = the mandate — or have it created as said under Preconditions. Read it back; the SHA-256 of the description as read back (same normalisation as the briefing hash) is the mandate hash for step 8. Assign the work items to it.
+3. Create the milestone (group milestone if the board is a group board), description = the mandate (or have the owner create it, as said under Preconditions). Read it back; the SHA-256 of the description as read back (same normalisation as the briefing hash) is the mandate hash for step 8. Assign the work items to it.
 4. Do **not** set the label that starts implementation. That happens after planning.
 5. If a change to `## Planning conventions` was agreed in step 3, open the merge request for it now.
 

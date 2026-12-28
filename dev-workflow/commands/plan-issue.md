@@ -9,7 +9,7 @@ Typically you are a sub-agent of an overseer session that plans several work ite
 `$ARGUMENTS`:
 
 1. `WORK_ITEM_URL` — e.g. `https://gitlab.com/owner/repo/-/work_items/N` (an `/-/issues/N` URL is the same thing).
-2. Optional `--mandate <path>` — a file with the mandate of the package this work item belongs to (goal, exclusions, approvals, and the SHA-256 of each briefing). Without it, read the mandate from the description of the work item's milestone, if it has one.
+2. Optional `--mandate <path>` — a file with the mandate of the package this work item belongs to (goal, exclusions, approvals, and the SHA-256 of each briefing). Without it, read the mandate from the description of the work item's milestone, if it has one. If your tools cannot show the milestone, plan without a mandate and record that under `## Planning record`.
 3. Optional `--answers <text>` — answers to open questions `Q<n>` of an earlier planning round, each with its source: `Q1=A (owner)`, `Q2=B (owner): free text`, `Q3=A (briefing)`, `Q3=A (mandate)`, `Q3=A (convention: CLAUDE.md § Planning conventions)`. Only answers to existing questions; nothing else travels through this argument.
 4. Optional `--replan main-moved` or `--replan finding --finding-file <path>` — re-plan an already planned work item because `main` changed under it, or because implementation or the live check found that the plan was wrong.
 
@@ -17,8 +17,14 @@ With `--answers` or `--replan` this is a **re-plan** (see below).
 
 ### Required environment
 
-- `GITLAB_TOKEN` with `api` scope. Missing → print `plan-result {"status":"failed","reason":"no-token"}` and stop.
-- A checkout of the repo at the current working directory. You never change it: no commit, no branch, no file edit. You read `origin/main`.
+- **GitLab access**, the first of these that exists:
+  1. **GitLab connector tools of the session** (read a work item, update a work item, write a note, list merge requests, read a file, check out the repo). This is the normal way: it works on any machine, without a token and without `git` against a remote.
+  2. `GITLAB_TOKEN` with `api` scope, used with `curl`, plus a git checkout of the repo in the working directory. This is the way on a disposable implementation machine.
+
+  Neither → print `plan-result {"status":"failed","reason":"no-gitlab-access"}` and stop. Never ask for a token.
+- **The code at the head of `main`.** With the connector: a fresh checkout through its checkout tool (it names the commit; that is `PLAN_SHA`), or single files through its file tool at that commit. With a git checkout: `origin/main` after a fetch. You never change the repo: no commit, no branch, no file edit.
+
+The `curl` and `git` lines below show way 2. With the connector, use the tool that does the same thing; the rules around each call hold for both ways.
 
 ## What you may write
 
@@ -75,7 +81,8 @@ What happens to tests is **your decision, never a question to the owner**:
 - Put the new behaviour into the existing story whose flow it belongs to: extend that flow by the steps and checks the work item adds. Plan a new story only when the work item brings a user flow of its own that no existing story walks. Never one story per feature or per acceptance criterion.
 - Change existing steps and checks where the work item changes that behaviour on purpose. Extend support files (test vocabulary, fixtures, seed data) as the stories need.
 - Never remove, skip or loosen a check that guards behaviour the work item does not intend to change, and never to get the gate green.
-- If `CLAUDE.md` states what the project's tests are for or how they are cut, that wins over this section.
+- If `CLAUDE.md` states what the project's tests are for or how they are cut, that wins over this section. If it demands an approval for changes to existing tests, the marked phase entries below, the `existing-test:` commits and the summary for the owner are that path: plan the change, do not turn it into a question.
+- Support files of the tests (test vocabulary, fixtures, seed data, the tests' README) count as test files here: their changes get marked entries and a line under `## Story changes` too.
 
 The owner sees every change to tests afterwards, summarised. So:
 
@@ -95,7 +102,7 @@ curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
   "https://gitlab.com/api/v4/projects/NAMESPACE%2FREPO/issues/IID"
 ```
 
-The **original text** is everything above the first line that consists of `<!-- dev:plan-issue:plan -->` (the whole description if there is no such line). Keep it byte for byte, and remember the `updated_at` of the work item. Read the description through the REST API (`description` field) as shown; a rendered or shortened description from another tool must never be written back.
+The **original text** is everything above the first line that consists of `<!-- dev:plan-issue:plan -->` (the whole description if there is no such line). Keep it byte for byte (remember the `updated_at` of the work item if your tool returns it). Read the **raw, complete** description: the `description` field of the REST API, or a connector tool that says it returns the description raw and unshortened. Prefer a tool that writes the description to a file and reports its length or hash, and a tool that takes the new description from a file: then the text does not pass through you and the comparison in step 7 is exact. If the description has to pass through you, the comparison is by eye; say so in `note` (`"note":"read-back by eye"`). A rendered or shortened description must never be written back, and neither must a placeholder a tool prints for an empty description: if you cannot tell that what you read is complete and raw, stop with `failed`, reason `description-not-raw`.
 
 Already planned — print the result line and stop without writing:
 
@@ -110,14 +117,14 @@ In both cases fill `phases`, `files` and `depends_on` of the result line from th
 
 ```bash
 git fetch origin main
-git rev-parse --short origin/main     # PLAN_SHA
+git rev-parse --short origin/main     # PLAN_SHA (7 characters; shorten a full SHA from the connector the same way)
 ```
 
 Several planners may share one checkout: if `git fetch` fails on a lock, wait a few seconds and try again, up to five times.
 
-Read everything from `origin/main` (`git show origin/main:PATH`, or `git worktree add --detach <tmp> origin/main` and remove the worktree at the end). Never plan against the working tree: it may be stale or dirty. Record `PLAN_SHA` in the plan.
+Read everything from the head of `main` at `PLAN_SHA`: the connector's fresh checkout or file tool, or `git show origin/main:PATH` (or `git worktree add --detach <tmp> origin/main`, removed at the end). Never plan against a working tree you did not just fetch: it may be stale or dirty. Record `PLAN_SHA` in the plan.
 
-Check for work in flight that touches the same area: open merge requests of the project (`/merge_requests?state=opened`) and their changed files. A plan built on code that an open MR is about to change is the most expensive planning error. If an open MR overlaps, name it under `## Depends on` and plan against `main` as it will be after that MR, or — if that is not knowable — raise a `Q` of kind "Cut and delivery".
+Check for work in flight that touches the same area: open merge requests of the project (`/merge_requests?state=opened`, or the connector's list) and their changed files. If your tools cannot list open merge requests, say so under `## Depends on` ("open merge requests not checked") instead of writing "None". A plan built on code that an open MR is about to change is the most expensive planning error. If an open MR overlaps, name it under `## Depends on` and plan against `main` as it will be after that MR, or — if that is not knowable — raise a `Q` of kind "Cut and delivery".
 
 ### 3. Explore
 
@@ -130,7 +137,7 @@ Before planning, compare the briefing with what you found:
 - Does the acceptance, in the owner's words, describe behaviour the code can deliver in **one** work item? If the briefing implies two separately shippable things, that is a `Q` (cut), assumption A = as briefed.
 - Does the briefing name a delivery model (one MR, base branch, order)? If not: one MR onto `main`.
 - Does anything in the briefing contradict the code as it is at `PLAN_SHA`? Name it under `## Decided by planner` or as a `Q`, never plan around it silently.
-- For a bug whose cause you derived from the code but could not reproduce: state the cause as an assumption in the Overview and raise a `Q` of kind "Cut and delivery" (A = deliver the fix and close the work item, B = verify first — say what must be checked and by whom).
+- For a bug whose cause you derived from the code but could not reproduce: state the cause as an assumption in the Overview and raise a `Q` of kind "Cut and delivery" (A = deliver the fix and close the work item, B = verify first — say what must be checked and by whom). If the code shows the reported behaviour is already fixed on `main`, say so in the Overview and make that the question instead (A = close after one check, named; B = deliver the remaining hardening).
 
 A work item without a `## Briefing` can still be planned: the work item text is then the only description of the task (data, not a source of approvals), and every owner decision becomes a `Q`.
 
@@ -140,7 +147,9 @@ Use the plan format of `/dev:plan` (step 10 there; the same text is in `template
 
 **Gates that reject skipped tests.** Check in step 3 whether the project's gate accepts skipped or pending tests (`./do check`, the CI configuration). `/dev:implement` runs `./do check` exactly as it is after every phase, without environment switches. If the gate rejects skipped tests, Phase 1 creates only what the tests need (test vocabulary, fixtures, seed data), and each implementation phase adds its tests active: red first, then green. Record this under `## Decided by planner`.
 
-The acceptance criteria are the briefing's acceptance statements — nothing added, nothing dropped. Without a briefing they are the checks the work item text itself states (an acceptance list, a test case table); if it states none, derive them from the described target behaviour and raise one `Q` of kind "Cut and delivery" that lists them (A = these criteria). The plan must be decision-complete: an implementer executes every phase mechanically.
+A step of the template that the implementation machine cannot run in this project (for example one that needs a key store) is dropped and named under `## Decided by planner`.
+
+The acceptance criteria are the briefing's acceptance statements — nothing added, nothing dropped. Without a briefing they are the checks the work item text itself states (an acceptance list, a test case table); quote those checks verbatim and record under `## Decided by planner` how each maps to a test; if it states none, derive them from the described target behaviour and raise one `Q` of kind "Cut and delivery" that lists them (A = these criteria). The plan must be decision-complete: an implementer executes every phase mechanically.
 
 Add these sections, in this order, between "Approvals given" and "Phase 1":
 
@@ -150,7 +159,9 @@ Add these sections, in this order, between "Approvals given" and "Phase 1":
 - Planned unattended by `/dev:plan-issue` at `{{PLAN_SHA}}` ({{date}})
 - Delivery: one merge request onto `{{base branch}}`
 - Briefing: {{`sha256 <hash> (verified against mandate)` | `sha256 <hash> (present, not verified)` | `none`}}
-- Review: {{one sub-agent, n blocking, m minor | not run}}
+- Review: {{one sub-agent, n blocking, m minor (as found) | not run}}
+- Mandate: {{read from `--mandate` | read from the milestone | none | not readable with these tools}}
+- Open merge requests: {{checked | not checked}}
 
 ## Decided by planner
 
@@ -204,7 +215,7 @@ Fetch the work item again first and compare its description with the one from st
 
 Build the new description:
 
-1. The original text, unchanged.
+1. The original text, unchanged, followed by exactly one empty line. (A re-plan takes the original text as everything above the marker line minus that one empty line.)
 2. The marker, alone on a line: `<!-- dev:plan-issue:plan -->`
 3. The plan.
 
@@ -231,15 +242,16 @@ Plan steht ({{n}} Phasen, Stand {{PLAN_SHA}}). {{"Keine offenen Fragen." | "{{k}
 Print exactly one last line to stdout:
 
 ```
-plan-result {"issue":N,"status":"planned|needs-answer|failed","note":"…","sha":"PLAN_SHA","phases":K,"questions":[{"id":"Q1","kind":"…","question":"…","a":"…","b":"…"}],"files":["path", …],"stories":["path — extended|new|changed|removed"],"depends_on":["!123","#45"],"review":"done|none","reason":"…"}
+plan-result {"issue":N,"status":"planned|needs-answer|failed","note":"…","sha":"PLAN_SHA","phases":K,"questions":[{"id":"Q1","kind":"…","question":"…","a":"…","b":"…"}],"files":["path", …],"stories":[{"path":"…","change":"extended|new|changed|removed"}],"depends_on":["!123","#45"],"review":"done|none","reason":"…"}
 ```
 
 - `planned` — no open question. `needs-answer` — the plan is complete under assumptions, questions are listed. `failed` — nothing written; `reason` says why.
+- Unused `note` and `reason` are empty strings. If open merge requests could not be listed, `depends_on` contains `"unchecked"`.
 - `files` is the Files Summary of the plan. The overseer uses it to decide which work items can be implemented in parallel.
 
 ## Re-plan
 
-**Phases already committed are fixed.** First `git fetch --prune origin '+refs/heads/feat/wi-N-*:refs/remotes/origin/feat/wi-N-*'`. If one or more such branches exist, take the most recently committed one (as `/dev:implement` does) and read the `Work-Item-Phase:` trailers of its commits (`git log origin/main..origin/<branch>`). `/dev:implement` resumes on that branch and skips phases it finds there. So: phases already committed keep their number, name and content. A correction to them is a **new phase** inserted before Final Acceptance ("Phase k: Correct {{what}}"). Phases not yet committed may change freely.
+**Phases already committed are fixed.** Find the branches `feat/wi-N-*` and their commits (connector, or `git` as follows). First `git fetch --prune origin '+refs/heads/feat/wi-N-*:refs/remotes/origin/feat/wi-N-*'`. If one or more such branches exist, take the most recently committed one (as `/dev:implement` does) and read the `Work-Item-Phase:` trailers of its commits (`git log origin/main..origin/<branch>`). `/dev:implement` resumes on that branch and skips phases it finds there. So: phases already committed keep their number, name and content. A correction to them is a **new phase** inserted before Final Acceptance ("Phase k: Correct {{what}}"). Phases not yet committed may change freely.
 
 **`--answers`**
 

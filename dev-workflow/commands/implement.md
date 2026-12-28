@@ -106,7 +106,7 @@ Rules:
 - Do NOT create any commits
 - NEVER ask questions or use AskUserQuestion — just implement what the phase says
 - NEVER skip, mark pending or disable a test. Only unskip the acceptance tests this phase names.
-- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the plan (section "Approvals given" of the work item description or of the external plan file) or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
+- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the plan (section "Approvals given" of the work item description or of the external plan file), as a phase entry of the plan that begins with `Existing test, decided by planner:` or `Existing test extended, decided by planner:` (make exactly that change), or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
 - The VM is a disposable sandbox with passwordless sudo — if you need a missing system tool, install it (e.g. `sudo apt-get install -y <pkg>`) rather than working around it
 - Report back what you implemented when done, plus a list "Existing tests changed" (file, line, before/after, reason) or "none"
 ```
@@ -175,7 +175,7 @@ Rules:
 - Do NOT create any commits
 - NEVER ask questions or use AskUserQuestion — just fix and report
 - NEVER skip, mark pending or disable a test. Only unskip the acceptance tests this phase names.
-- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the plan (section "Approvals given" of the work item description or of the external plan file) or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
+- Never edit, weaken or delete an existing test, DSL behaviour or fixture, except as approved in the plan (section "Approvals given" of the work item description or of the external plan file), as a phase entry of the plan that begins with `Existing test, decided by planner:` or `Existing test extended, decided by planner:` (make exactly that change), or when the test itself is wrong (not merely in the way) — then make that change only and report it with file, line, before/after and reason. A test that is red because of the product means: fix the product.
 - Report any change to an existing test as "Existing tests changed" (file, line, before/after, reason), or "none"
 - The VM is a disposable sandbox with passwordless sudo — if a missing system tool is the root cause, install it (e.g. `sudo apt-get install -y <pkg>`) instead of editing code around it
 ```
@@ -499,7 +499,7 @@ A failed live acceptance (including a test deploy that never comes up) is report
 - Create commits.
 - Push or create branches.
 - Skip, mark pending or disable a test. Only unskip the acceptance tests the phase names.
-- Edit, weaken or delete an existing test, DSL behaviour or fixture without approval in the plan ("Approvals given") or a proven wrong test — and then report it.
+- Edit, weaken or delete an existing test, DSL behaviour or fixture without approval in the plan ("Approvals given"), a phase entry marked "decided by planner", or a proven wrong test — and then report it.
 
 ## Hardcoded Operational Decisions
 
