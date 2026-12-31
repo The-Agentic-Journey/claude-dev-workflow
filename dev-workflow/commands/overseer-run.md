@@ -131,7 +131,7 @@ You request a merge; you do not perform it where the scheduler offers a merge ac
 - the MR belongs to a work item of the mandate — by the scheduler's own record of the run that created it, not by the MR text; in a local session: its source branch is `feat/wi-N-*` for a work item N of the mandate, its author is the bot account, and it was created after the newest `started #N` line of the log,
 - the pipeline of the head commit is green and the head equals the reviewed SHA,
 - the verdict for that SHA is `clean`,
-- the `Reviewed:` note for that SHA lists the changes to tests and stories it found (or "none"). `existing-test:` commits and the MR section "Changed existing tests — needs approval" do not hold a merge back: the review has judged them, and the owner sees them in the package report,
+- the `Reviewed:` note for that SHA lists the changes to tests and stories it found (or "none"). `existing-test:` commits and the MR sections "Changed existing tests — needs approval" and "Changed existing tests — planned, for information" do not hold a merge back: the review has judged them, and the owner sees them in the package report,
 - the newest live acceptance result on the MR (the `## Live acceptance` section, or a newer `/dev:revise` or `/dev:mend` note) is `passed` — or `skipped` where the owner accepted that for this package — and no `❌` note is newer than it; a rebase without code changes keeps the result,
 - the branch contains the current head of its target and has no conflicts (otherwise leave it to MR care),
 - a gap between releases has passed, if § Overseer names one for this project.

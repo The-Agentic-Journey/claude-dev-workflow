@@ -263,7 +263,7 @@ For EACH phase in the plan (on resume: each phase not done yet):
 
 **d) Create commit(s)**
 
-If an implementation or fix sub-agent reported "Existing tests changed" (and the change is not covered by "Approvals given" in the plan), record each entry (file, line, before/after, reason) for the MR body and put those test changes into their own commit **before** the phase commit, with the prefix `existing-test:` (e.g. `existing-test: <what changed and why>`). Both commits are created only after `./do check` is green. This is not a question and not a stop: the run continues, approval happens in the MR.
+If an implementation or fix sub-agent reported "Existing tests changed" (and the change is not covered by "Approvals given" in the plan), record each entry (file, line, before/after, reason) for the MR body and put those test changes into their own commit **before** the phase commit, with the prefix `existing-test:` (e.g. `existing-test: <what changed and why>`). Both commits are created only after `./do check` is green. This is not a question and not a stop: the run continues. Keep two lists for the MR body. **Planned:** the change carries out a phase entry of the plan that begins with `Existing test, decided by planner:` or `Existing test extended, decided by planner:` — it was decided in planning, the owner reads it for information. **Unplanned:** every other reported change (a sub-agent judged the test itself wrong) — its approval happens in the MR. In doubt, a change is unplanned.
 
 Phase commit:
 
@@ -366,7 +366,11 @@ MR body:
 ```
 ## Changed existing tests — needs approval
 
-[one entry per change reported by the sub-agents: file, line, before/after, reason — or "none"]
+[one entry per unplanned change reported by the sub-agents: file, line, before/after, reason — or "none"]
+
+## Changed existing tests — planned, for information
+
+[one entry per change that carries out a "decided by planner" phase entry of the plan: file, line, before/after, reason — or "none"]
 
 ## Summary
 
@@ -483,7 +487,7 @@ A failed live acceptance (including a test deploy that never comes up) is report
 - Works in a git worktree — never changes the branch of the main directory.
 - Takes the plan from the external plan file when the description points to one (`Plan: PATH`), read from `origin/main`; otherwise from the description.
 - Creates a focused commit per phase — never batches phases into one commit.
-- Puts reported changes to existing tests into a separate `existing-test:` commit before the phase commit, and lists them in the MR body under "## Changed existing tests — needs approval" (or "none").
+- Puts reported changes to existing tests into a separate `existing-test:` commit before the phase commit, and lists them in the MR body: changes the plan decided under "## Changed existing tests — planned, for information", all others under "## Changed existing tests — needs approval" (each "none" when empty).
 - Pushes the branch after every green commit.
 - Resumes on the existing `feat/wi-N-*` branch when the work item already has the `progress` label, skipping the phases committed there.
 - Ends every phase commit with the `Work-Item-Phase:` trailer.
