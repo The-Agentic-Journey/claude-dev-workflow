@@ -72,6 +72,8 @@ At every start and every resume, **read the state first** (milestone, its work i
 
 **Startable** means all of: planned and ready; every predecessor merged and checked live, and every merge request named in the plan's `depends_on` merged; no start or running label; no `progress`; no `failed`; no open or merged MR; and no line `started #N` in the package log that is newer than its last failure. Write `started #N <time>` into the log **before** setting the start label — a second event in the gap between the label and the machine must not start it twice.
 
+**Anchor check before every start.** A plan is written against `main` at its recorded SHA, and `main` moves: through merges of this package and through anyone else working in the repo. Immediately before you start a work item, compare the head of `main` with the SHA in its `## Planning record`. If the commits in between changed a file of the plan's `files`, run `/dev:plan-issue --replan main-moved` first and handle the result as in Start step 3; start only on `planned`. No overlap → start; `main` having moved elsewhere is no reason to re-plan. If your tools cannot compare the two commits, re-plan.
+
 **Restart** of a failed work item: as § Overseer defines it; without a definition, remove the start label and `failed`, write a new `started` line, set the start label.
 
 ### Events (every resume)
@@ -182,5 +184,6 @@ When every work item of the milestone is done or handed back to the owner:
 4. **Plan in parallel, implement in parallel only where files do not overlap.**
 5. **A merge needs a green pipeline, a clean independent verdict for the same SHA, a passed live acceptance, and a review that has listed and judged every change to tests.** The owner sees those changes summarised in the package report.
 6. **Never start a work item twice:** log line first, then label.
+6a. **Never start on a stale plan:** anchor check against the head of `main` before every start.
 7. **A question blocks one work item, not the package.**
 8. **Never poll.** Do what is possible, request a wake-up where time must pass, then end the turn.
