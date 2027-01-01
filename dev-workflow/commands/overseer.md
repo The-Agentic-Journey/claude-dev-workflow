@@ -82,7 +82,7 @@ Then present **all owner decisions of the whole package in one table**, grouped 
 
 Then the package level:
 
-6. **Order and parallelism** — which work items touch the same files and therefore run one after the other; which are independent.
+6. **Order and parallelism** — parallel is the default. From the exploration results, compare the files and areas of every pair of work items. A work item waits for another only for one of two reasons: both touch the same file (name it), or it needs the other's result (say which). Everything else is independent and starts at once. Importance, numbering or habit is not a reason to wait. Show the owner the result as a table: work item · files and areas · waits for · reason.
 7. **Done when** — how the owner will accept the package at the end.
 8. **Exclusions** — what the unattended run must not do. Start from the project's standard list in `CLAUDE.md` § Overseer; if there is none, propose: secrets and accounts, payments, anything that reaches people outside without a click, production data, new dependencies or running costs, product decisions, files outside the repo.
 
@@ -142,7 +142,7 @@ Show the owner the mandate and ask for approval with a selection (`AskUserQuesti
 **Done when:** {{…}}
 
 **Work items, in order:**
-1. #{{N}} {{title}} {{— after #M | — independent}}
+1. #{{N}} {{title}} {{— after #M, because: shared file `path` or result needed | — independent, starts at once}}
 
 **The run may, without asking:** plan each work item, set and change workflow labels, comment on work items and merge requests, request revisions, merge a merge request when its pipeline is green and an independent review found nothing severe, check the result live, revert a merge that broke something, close the milestone. It decides changes to tests and stories itself and reports every one of them at the end.
 
@@ -187,6 +187,7 @@ Then tell the owner in three lines: what was handed over, where they will see pr
 2. **Explore before asking; cold-read before handing over.**
 3. **Owner decisions only.** Never spend the owner's attention on what conventions settle.
 4. **One approval, for the mandate.** Nothing is written to GitLab before it.
+4a. **Parallel by default.** Every "after #M" in the mandate names its reason; without one the work item is independent.
 5. **One work item per feature; existing work items first; as few new ones as possible.**
 5a. **Connector only.** No `git` against a remote, no `glab`, no `curl` with a token.
 5b. **Stories are decided here and by the planner, not asked;** every change to them is reported to the owner afterwards.

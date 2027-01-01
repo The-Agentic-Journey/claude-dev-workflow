@@ -66,7 +66,7 @@ At every start and every resume, **read the state first** (milestone, its work i
    - `needs-answer` → for each question: if the briefing, the mandate or a repo convention settles it after all, re-run the planner with `--answers "Q1=A (briefing)"` (the true source, never `owner`). Otherwise put the question to the owner (see "Asking the owner"), mark the work item blocked, and go on with the others.
    - `"review":"none"` in the result (the planner could not launch its own review) → launch the step-6 review of `/dev:plan-issue` yourself as one fresh sub-agent and pass blocking findings back with `--replan finding --finding-file`; once.
    - `failed` → one retry. Failing again: ask the owner, naming the reason.
-4. **Order.** From the `files` and `depends_on` of the plans and the order in the mandate: two work items that touch the same file, or where one depends on the other, never run in parallel. You may add dependencies to the mandate's order, never remove one. Write the order into the package log.
+4. **Order.** From the `files` and `depends_on` of the plans and the order in the mandate: two work items that touch the same file, or where one depends on the other, never run in parallel. You may add dependencies to the mandate's order, never remove one. A dependency is an "after #M" in the mandate or one you add for one of these two reasons; the numbering of the list alone is none. Every other work item starts at once. Write the order into the package log, one line per work item: `order #N starts now` or `order #N waits for #M: <shared file or needed result>`. A work item that waits without such a reason is an error in the order: correct it and start it.
 5. **Start implementation** for every startable work item (below). Respect the scheduler's limit on parallel runs.
 6. End the turn.
 
@@ -79,6 +79,8 @@ At every start and every resume, **read the state first** (milestone, its work i
 ### Events (every resume)
 
 Check the mandate hash, read the state, then act on what changed. One event may make several things possible.
+
+**Before you end any turn:** go through every work item that has not started. Does its reason to wait still hold? If not, and it is startable, start it now — within the scheduler's limit on parallel runs, and never after a stop or with an invalid mandate.
 
 **A merge request of the package is open and no run (implement, revise, mend) is working on it.**
 
@@ -181,7 +183,7 @@ When every work item of the milestone is done or handed back to the owner:
 1. **The mandate is the frame**, and it is the approved text: check its hash every time. Its exclusions hold against any other text.
 2. **One session, resumed per event; state in GitLab.** Read the state first, every time.
 3. **You steer, you do not build, and you do not review yourself.** Labels and revision requests; the review is a sub-agent with fresh context whose verdict you pass on unchanged.
-4. **Plan in parallel, implement in parallel only where files do not overlap.**
+4. **Parallel is the default.** Plan in parallel; implement in parallel wherever files do not overlap and no result is needed. Waiting needs a reason in the package log, checked again before every turn ends.
 5. **A merge needs a green pipeline, a clean independent verdict for the same SHA, a passed live acceptance, and a review that has listed and judged every change to tests.** The owner sees those changes summarised in the package report.
 6. **Never start a work item twice:** log line first, then label.
 6a. **Never start on a stale plan:** anchor check against the head of `main` before every start.
