@@ -59,7 +59,7 @@ At every start and every resume, **read the state first** (milestone, its work i
 
 ### Start (first run)
 
-1. Check the mandate hash. Note the head of `main` of each project.
+1. Check the mandate hash. Note the head of `main` of each project. Check that test environments of closed work items are removed automatically (see "Test environments").
 2. **Plan in parallel.** Launch one sub-agent per work item that is not planned and ready and not blocked, all at once, **in the foreground**, each with the instructions of `/dev:plan-issue` for its work item URL and the mandate. Wait for all of them inside this turn; this is the only waiting this command does. A planner that returns no `plan-result` line counts as `failed`. Never run two planners for the same work item at once.
 3. Go through the `plan-result` lines.
    - `planned` → ready.
@@ -174,6 +174,14 @@ To the package belong: the work items of the mandate, every work item that exist
 - A defect found in code the package did not touch is not a leftover. Put it into the backlog as its own work item and name it in the report.
 - Leftovers of leftovers follow the same rule. If a third round for the same area still finds new defects, ask the owner: the cut of that area is wrong.
 
+### Test environments
+
+Every implementation run leaves a test environment behind. Without removal they pile up until the hosting provider's limit stops every run.
+
+- The project removes the environments of closed work items by itself, for example in `./do test-deploy` before it creates a new one. If the code at the head of `main` does not do this, it is a leftover of this package: put it in as a work item at the start.
+- Removal touches only environments whose name belongs to this project's work items and whose work item is verifiably closed. Open, unknown or unreadable state: the environment stays.
+- A run that fails because no machine or environment can be created is an infrastructure failure. Before the restart, find out whether old test environments fill the limit. If this session cannot remove them, or removing them is not covered by the mandate, ask the owner at once with the exact list.
+
 ### Finishing
 
 When every work item of the milestone is closed and the log has no open `leftover` line:
@@ -201,4 +209,5 @@ When every work item of the milestone is closed and the log has no open `leftove
 6a. **Never start on a stale plan:** anchor check against the head of `main` before every start.
 7. **A question blocks one work item, not the package.**
 7a. **No open work item at the end.** The package is done when all its work items are closed, leftovers included.
+7b. **No test environment outlives its work item.** See "Test environments".
 8. **Never poll.** Do what is possible, request a wake-up where time must pass, then end the turn.
