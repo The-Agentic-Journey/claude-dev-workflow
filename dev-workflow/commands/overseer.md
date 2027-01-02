@@ -23,6 +23,7 @@ You do not plan phases and you do not write code here. Phase plans are written l
 - The owner's time is the scarce resource. Ask only what only the owner can answer.
 - Every either-or question carries letters. **A is your recommendation.** An answer without a letter ("fine", "yes") is not a choice: ask once.
 - Never ask about things the repo already settles (conventions, ADRs, how comparable work was done).
+- If a work item of the package covers an existing one only in part, take the whole existing one in, or agree with the owner now what happens to the rest. Nothing is left half done.
 - Use existing work items. Create a new one only when a feature of the package has none, and then **one per feature** — never one per phase, never a collection item for several features.
 - Nothing is written to GitLab before the owner has approved the mandate (step 6).
 
@@ -83,7 +84,7 @@ Then present **all owner decisions of the whole package in one table**, grouped 
 Then the package level:
 
 6. **Order and parallelism** — parallel is the default. From the exploration results, compare the files and areas of every pair of work items. A work item waits for another only for one of two reasons: both touch the same file (name it), or it needs the other's result (say which). Everything else is independent and starts at once. Importance, numbering or habit is not a reason to wait. Show the owner the result as a table: work item · files and areas · waits for · reason.
-7. **Done when** — how the owner will accept the package at the end.
+7. **Done when** — how the owner will accept the package at the end. Always part of it, not asked: every work item of the package is closed, leftovers found on the way included.
 8. **Exclusions** — what the unattended run must not do. Start from the project's standard list in `CLAUDE.md` § Overseer; if there is none, propose: secrets and accounts, payments, anything that reaches people outside without a click, production data, new dependencies or running costs, product decisions, files outside the repo.
 
 If the owner gives the same answer a convention would give, and it is the kind of answer that will come again, propose adding it to `## Planning conventions` in `CLAUDE.md` (as a merge request, never directly). That is how the next conversation gets shorter.
@@ -144,7 +145,7 @@ Show the owner the mandate and ask for approval with a selection (`AskUserQuesti
 **Work items, in order:**
 1. #{{N}} {{title}} {{— after #M, because: shared file `path` or result needed | — independent, starts at once}}
 
-**The run may, without asking:** plan each work item, set and change workflow labels, comment on work items and merge requests, request revisions, merge a merge request when its pipeline is green and an independent review found nothing severe, check the result live, revert a merge that broke something, close the milestone. It decides changes to tests and stories itself and reports every one of them at the end.
+**The run may, without asking:** plan each work item, set and change workflow labels, comment on work items and merge requests, request revisions, merge a merge request when its pipeline is green and an independent review found nothing severe, check the result live, revert a merge that broke something, close the milestone, create and finish work items for leftovers of this package. It decides changes to tests and stories itself and reports every one of them at the end.
 
 **The run asks first when:** a work item needs an owner decision that the briefing does not cover (only that work item waits).
 

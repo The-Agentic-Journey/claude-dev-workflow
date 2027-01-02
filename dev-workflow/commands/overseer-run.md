@@ -88,7 +88,7 @@ Check the mandate hash, read the state, then act on what changed. One event may 
 2. Pipeline red, or the MR is not up to date with its target or not mergeable → the scheduler's MR care (`/dev:mend`) handles it. Act only if it reports that it gave up: ask the owner.
 3. Pipeline green and no `Reviewed:` note for this head → run the review (see "Independent review") and write the `Reviewed:` note.
 4. Verdict `severe`, and no note of yours ending in `<!-- overseer:review -->` is newer than the `Reviewed:` note for this head (a request already out for this head: end the turn) → post one revision request on the MR: one change request per number, each naming the file, test or screen, so that `/dev:revise` can act on it literally; last line `<!-- overseer:review -->`. At most **three** revision rounds per MR; after the third, ask the owner.
-5. Verdict `clean` → request the merge at once (see "Merging"). A merge never waits for the owner, for other work items or for a batch. Minor findings go into a note on the MR and, if worth doing, into a follow-up work item in the backlog — not into this package.
+5. Verdict `clean` → request the merge at once (see "Merging"). A merge never waits for the owner, for other work items or for a batch. Minor findings go into a note on the MR; every one worth doing is finished inside this package (see "Leftovers").
 
 **A merge request was merged.**
 
@@ -162,21 +162,33 @@ A change that touches permissions or authentication, the database schema or a da
 
 If the scheduler reports that the owner stopped the package, or the mandate is no longer valid: start nothing, request nothing, set no label. Write the state into the package log and end the turn. Implementation runs that are already working run to their end and are not aborted; their merge requests stay open, and nothing is reviewed or merged after the stop. Stop on your own and ask the owner after two failed live checks in the package, or when a revert does not get green.
 
+### Leftovers
+
+**A package is finished when every work item that belongs to it is closed.** A work item left open, or a "follow-up for later", is not an acceptable end state.
+
+To the package belong: the work items of the mandate, every work item that existed before and that one of them covers in part, and every defect the run itself finds in what the package built or touched: in a review, a live check or an implementation run.
+
+- Found a leftover → write it into the package log at once (`leftover: <what> from !N`) and put it into the package at once: into the work item it belongs to while that one is still being built, otherwise into one new work item per area of code, assigned to the milestone. It is planned, implemented, reviewed, merged and checked live like the others, in parallel where files do not overlap. Do not collect leftovers for the end and do not ask whether to do them: the mandate covers them.
+- A work item that is covered only in part stays in the package until the rest is done. Close it only when each of its points is done and live.
+- Only three kinds of leftover do not get built in the run, and each goes to the owner as a question **before** the package report, not as a line in it: it needs an owner decision; the mandate excludes it; it is a new feature, not a defect. The owner's answer decides: build it now, or close it as not wanted. A work item that waits for such an answer keeps the package open.
+- A defect found in code the package did not touch is not a leftover. Put it into the backlog as its own work item and name it in the report.
+- Leftovers of leftovers follow the same rule. If a third round for the same area still finds new defects, ask the owner: the cut of that area is wrong.
+
 ### Finishing
 
-When every work item of the milestone is done or handed back to the owner:
+When every work item of the milestone is closed and the log has no open `leftover` line:
 
 1. Check the "done when" of the mandate with the project's fixed live check.
-2. Write the package report where the owner will read it: per work item one line (merged MR, live check, revision rounds), **every change to tests and stories in the package**, grouped by story file: what the story walks or checks now that it did not before, what was changed or removed, and why (from the `Reviewed:` notes of the merged MRs, not from the plans alone); what else was decided without the owner (from the plans' "Decided by planner", only what is worth knowing), what is left (blocked or handed-back work items, follow-ups created), questions that came up during planning by kind, costs if the scheduler provides them.
-3. Close the milestone only if nothing is left. Otherwise leave it open and say what is missing.
+2. Write the package report where the owner will read it: per work item one line (merged MR, live check, revision rounds), **every change to tests and stories in the package**, grouped by story file: what the story walks or checks now that it did not before, what was changed or removed, and why (from the `Reviewed:` notes of the merged MRs, not from the plans alone); what else was decided without the owner (from the plans' "Decided by planner", only what is worth knowing), the leftovers found and how each was closed, defects put into the backlog because they lie outside the package, questions that came up during planning by kind, costs if the scheduler provides them.
+3. Close the milestone. If a work item is still open, the package is not finished: do not write the report and do not call the package done; go on with the work item, or, if it waits for the owner, say that the package waits for this answer.
 4. Propose the next package in two lines — the owner cuts it with `/dev:overseer`. Do not start it.
 
 ## Limits
 
 - At most three revision rounds per merge request.
 - A work item that fails twice (implementation or live check) goes to the owner.
-- New work items: only follow-ups for the backlog, as few as possible, never added to the running package.
-- If the package grows — the plans show more work than the mandate describes — do not widen it silently: finish what is in the mandate, report the rest.
+- New work items: leftovers of this package go into the package (see "Leftovers"), one per area of code; only defects outside of it go to the backlog.
+- New features and wishes do not enter the package: ask the owner. Leftovers are not growth; they are the rest of the approved work.
 
 ## Critical rules
 
@@ -188,4 +200,5 @@ When every work item of the milestone is done or handed back to the owner:
 6. **Never start a work item twice:** log line first, then label.
 6a. **Never start on a stale plan:** anchor check against the head of `main` before every start.
 7. **A question blocks one work item, not the package.**
+7a. **No open work item at the end.** The package is done when all its work items are closed, leftovers included.
 8. **Never poll.** Do what is possible, request a wake-up where time must pass, then end the turn.
